@@ -27,7 +27,6 @@ jobs:
           template: classic
           config_timezone: Europe/Kyiv
           config_display: large
-          debug: yes
 
           # Aggregated sections only: no repository names, code or commit messages
           base: header, activity, community, repositories
@@ -40,9 +39,9 @@ jobs:
           plugin_isocalendar_duration: full-year
 
           plugin_languages: yes
-          plugin_languages_limit: 8
+          plugin_languages_limit: 6
           plugin_languages_details: percentage
-          plugin_languages_ignored: html, dockerfile, shell, makefile
+          plugin_languages_ignored: html, dockerfile, shell, makefile, batchfile, go template, ruby, python
           plugin_languages_colors: github
 
           plugin_lines: yes
