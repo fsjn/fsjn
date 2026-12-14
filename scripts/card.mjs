@@ -17,6 +17,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STATS_FILE = resolve(ROOT, 'data/stats.json');
@@ -104,6 +105,9 @@ async function graphql(query, variables = {}) {
 		await sleep(3000 * attempt);
 	}
 }
+
+/** Opaque cache key, so the public stats file holds no repository identifiers. */
+const key = (id) => createHash('sha256').update(id).digest('hex').slice(0, 16);
 
 /** @param {number} ms */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -228,7 +232,7 @@ async function collect(previous) {
 			const value = results[i];
 
 			if (value) {
-				lines[r.id] = value;
+				lines[key(r.id)] = value;
 			}
 
 			return !value;
@@ -239,7 +243,7 @@ async function collect(previous) {
 		console.warn(`Line stats still computing for ${pending.length} repositories, cached values used`);
 	}
 
-	const known = new Set(repos.map((r) => r.id));
+	const known = new Set(repos.map((r) => key(r.id)));
 
 	for (const id of Object.keys(lines)) {
 		if (!known.has(id)) {
