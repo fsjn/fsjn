@@ -339,6 +339,21 @@ function compact(n) {
 	return String(n);
 }
 
+/**
+ * Builds a count → 0..4 mapper from quartiles of non-empty days, so a few
+ * huge days do not flatten the rest of the calendar into the darkest shade.
+ *
+ * @param {number[]} counts
+ * @returns {(count: number) => number}
+ */
+function heatLevels(counts) {
+	const sorted = counts.filter((c) => c > 0).sort((x, y) => x - y);
+	const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0;
+	const [q1, q2, q3] = [q(0.25), q(0.5), q(0.75)];
+
+	return (count) => (count <= 0 ? 0 : count <= q1 ? 1 : count <= q2 ? 2 : count <= q3 ? 3 : 4);
+}
+
 /** Rough text width for the system sans stack. */
 const textWidth = (s, size) => [...s].length * size * 0.56;
 
@@ -361,6 +376,7 @@ function render(s, name) {
 	const langY = tilesY + tileH * 2 + 14 + 44;
 	const heatY = langY + 82;
 	const weeks = s.weeks.slice(-53);
+	const level = heatLevels(weeks.flat().map((d) => d.count));
 	const gap = 3;
 	const cell = (W - PAD * 2 - (weeks.length - 1) * gap) / weeks.length;
 	const gridY = heatY + 16;
@@ -470,7 +486,7 @@ function render(s, name) {
 
 		for (const day of week) {
 			const dow = new Date(`${day.date}T00:00:00Z`).getUTCDay();
-			a(`<rect x="${x.toFixed(1)}" y="${(gridY + dow * (cell + gap)).toFixed(1)}" width="${cell.toFixed(2)}" height="${cell.toFixed(2)}" rx="3" fill="${t.heat[day.level] ?? t.heat[0]}"/>`);
+			a(`<rect x="${x.toFixed(1)}" y="${(gridY + dow * (cell + gap)).toFixed(1)}" width="${cell.toFixed(2)}" height="${cell.toFixed(2)}" rx="3" fill="${t.heat[level(day.count)]}"/>`);
 		}
 
 		const month = monthOf(week);
