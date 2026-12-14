@@ -19,13 +19,6 @@ jobs:
   metrics:
     runs-on: ubuntu-latest
     steps:
-      - name: Diagnose token (temporary)
-        env:
-          GH_TOKEN: ${{ secrets.METRICS_TOKEN }}
-        run: |
-          curl -sI -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/user | grep -iE '^x-oauth-scopes|^github-authentication-token-expiration' || echo "no x-oauth-scopes header (fine-grained token?)"
-          q='{"query":"{ viewer { repositories(first: 5, ownerAffiliations: [OWNER]) { nodes { watchers{totalCount} releases{totalCount} deployments{totalCount} environments{totalCount} languages(first:1){edges{size}} issues{totalCount} pullRequests{totalCount} } } } }"}'
-          curl -s -H "Authorization: Bearer $GH_TOKEN" -d "$q" https://api.github.com/graphql | jq -c '[.errors[]?.message] | unique'
       - uses: lowlighter/metrics@latest
         with:
           token: ${{ secrets.METRICS_TOKEN }}
@@ -40,6 +33,7 @@ jobs:
           base: header, activity, community, repositories
           repositories_forks: no
           repositories_affiliations: owner
+          repositories_batch: 20
 
           plugin_isocalendar: yes
           plugin_isocalendar_duration: full-year
