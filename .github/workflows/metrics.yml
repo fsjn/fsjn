@@ -1,4 +1,4 @@
-name: Metrics
+name: Profile card
 
 on:
   schedule:
@@ -6,44 +6,35 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/workflows/metrics.yml"]
+    paths: ["scripts/**", ".github/workflows/metrics.yml"]
 
 permissions:
   contents: write
 
 concurrency:
-  group: metrics
+  group: profile-card
   cancel-in-progress: true
 
 jobs:
-  metrics:
+  card:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: lowlighter/metrics@latest
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
-          token: ${{ secrets.METRICS_TOKEN }}
-          committer_token: ${{ secrets.GITHUB_TOKEN }}
-          filename: metrics.svg
-          template: classic
-          config_timezone: Europe/Kyiv
-          config_display: large
+          node-version: 22
 
-          # Aggregated sections only: no repository names, code or commit messages
-          base: header, activity, community, repositories
-          repositories_forks: no
-          repositories_affiliations: owner
-          repositories: 50
-          repositories_batch: 50
+      - name: Generate card
+        run: node scripts/card.mjs
+        env:
+          GH_TOKEN: ${{ secrets.METRICS_TOKEN }}
 
-          plugin_isocalendar: yes
-          plugin_isocalendar_duration: full-year
-
-          plugin_languages: yes
-          plugin_languages_limit: 6
-          plugin_languages_details: percentage
-          plugin_languages_ignored: html, dockerfile, shell, makefile, batchfile, go template, ruby, python, smarty
-          plugin_languages_colors: github
-
-          plugin_lines: yes
-          plugin_lines_sections: base
-          plugin_lines_history_limit: 1
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets data
+          git diff --cached --quiet || git commit -m "Update profile card [skip ci]"
+          git push
