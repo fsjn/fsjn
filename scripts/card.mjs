@@ -33,8 +33,7 @@ const API = 'https://api.github.com';
 /** Static profile content. */
 const PROFILE = Object.freeze({
 	name: 'Flart Studio',
-	kicker: 'YOOtheme Pro',
-	subtitle: 'Premium elements & extensions for Joomla and WordPress',
+	subtitle: 'Premium elements & extensions for YOOtheme Pro — Joomla and WordPress, since 2008',
 	since: 2008,
 	products: 22,
 	site: 'flart.studio',
@@ -51,7 +50,6 @@ const IGNORED_LANGUAGES = new Set([
  * @typedef {object} RepoCache
  * @property {number} added    Lines added by the user
  * @property {number} removed  Lines removed by the user
- * @property {number[]} punch  168 commit counts, index = weekday * 24 + hour
  */
 
 /**
@@ -68,7 +66,7 @@ const IGNORED_LANGUAGES = new Set([
  * @property {number} totalDays          Days in the calendar window
  * @property {number} longestStreak      Longest run of active days
  * @property {Array<{month: string, count: number}>} months  Contributions per month
- * @property {number[]} punch            168 aggregated commit counts
+ * @property {number[]} punch            168 commit counts in TIME_ZONE, index = weekday * 24 + hour
  * @property {Array<{name: string, color: string, size: number}>} languages
  * @property {Object<string, RepoCache>} cache  Per-repository cache keyed by hash
  */
@@ -130,6 +128,7 @@ async function graphql(query, variables = {}) {
 
 const CALENDAR_QUERY = `query {
 	viewer {
+		id
 		login
 		contributionsCollection {
 			totalCommitContributions
@@ -161,6 +160,72 @@ const REPOS_QUERY = `query ($after: String) {
 	}
 }`;
 
+const HISTORY_QUERY = `query ($owner: String!, $name: String!, $author: ID!, $since: GitTimestamp!, $after: String) {
+	repository(owner: $owner, name: $name) {
+		defaultBranchRef {
+			target {
+				... on Commit {
+					history(first: 100, after: $after, since: $since, author: { id: $author }) {
+						pageInfo { hasNextPage endCursor }
+						nodes { committedDate }
+					}
+				}
+			}
+		}
+	}
+}`;
+
+/** Time zone the punch card is shown in, whatever offset a commit recorded. */
+const TIME_ZONE = 'Europe/Kyiv';
+
+const weekdayHour = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
+const WEEKDAY_INDEX = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+/**
+ * Commit timestamps by the viewer on the default branch since a date.
+ *
+ * @param {string} repo    owner/name
+ * @param {string} author  Viewer node id
+ * @param {string} since   ISO timestamp
+ * @returns {Promise<string[]>}
+ */
+async function commitDates(repo, author, since) {
+	const [owner, name] = repo.split('/');
+	const dates = [];
+	let after = null;
+
+	do {
+		const history = (await graphql(HISTORY_QUERY, { owner, name, author, since, after }))
+			.repository?.defaultBranchRef?.target?.history;
+
+		if (!history) {
+			break;
+		}
+
+		dates.push(...history.nodes.map((n) => n.committedDate));
+		after = history.pageInfo.hasNextPage ? history.pageInfo.endCursor : null;
+	} while (after);
+
+	return dates;
+}
+
+/**
+ * 7×24 histogram of commit times in TIME_ZONE.
+ *
+ * @param {string[]} dates
+ * @returns {number[]}
+ */
+function punchCard(dates) {
+	const out = new Array(168).fill(0);
+
+	for (const date of dates) {
+		const parts = Object.fromEntries(weekdayHour.formatToParts(new Date(date)).map((x) => [x.type, x.value]));
+		out[WEEKDAY_INDEX[parts.weekday] * 24 + Number(parts.hour)]++;
+	}
+
+	return out;
+}
+
 /**
  * Reads a lazily computed statistics endpoint. GitHub answers 202 until the
  * data is ready, so this returns null and the caller retries later.
@@ -188,32 +253,17 @@ async function statsEndpoint(path, parse, empty) {
 }
 
 /**
- * Lines added/removed by `login` and the commit punch card of one repository.
+ * Lines added/removed by `login` in one repository (null while computing).
  *
  * @param {string} repo  owner/name
  * @param {string} login
- * @returns {Promise<{lines: ?{added: number, removed: number}, punch: ?number[]}>}
+ * @returns {Promise<?{added: number, removed: number}>}
  */
-async function repoStats(repo, login) {
-	const [lines, punch] = await Promise.all([
-		statsEndpoint(`/repos/${repo}/stats/contributors`, (authors) => (Array.isArray(authors) ? authors : [])
-			.filter((a) => a?.author?.login?.toLowerCase() === login.toLowerCase())
-			.flatMap((a) => a.weeks ?? [])
-			.reduce((s, w) => ({ added: s.added + (w.a ?? 0), removed: s.removed + (w.d ?? 0) }), { added: 0, removed: 0 }),
-		{ added: 0, removed: 0 }),
-		statsEndpoint(`/repos/${repo}/stats/punch_card`, (rows) => {
-			const out = new Array(168).fill(0);
-
-			for (const [day, hour, count] of Array.isArray(rows) ? rows : []) {
-				out[day * 24 + hour] += count;
-			}
-
-			return out;
-		}, new Array(168).fill(0)),
-	]);
-
-	return { lines, punch };
-}
+const repoLines = (repo, login) => statsEndpoint(`/repos/${repo}/stats/contributors`, (authors) => (Array.isArray(authors) ? authors : [])
+	.filter((a) => a?.author?.login?.toLowerCase() === login.toLowerCase())
+	.flatMap((a) => a.weeks ?? [])
+	.reduce((sum, w) => ({ added: sum.added + (w.a ?? 0), removed: sum.removed + (w.d ?? 0) }), { added: 0, removed: 0 }),
+{ added: 0, removed: 0 });
 
 /**
  * Runs `fn` over `items` with limited concurrency, preserving order.
@@ -317,45 +367,39 @@ async function collect(previous) {
 		.map((r) => Date.parse(r.publishedAt))
 		.sort((x, y) => y - x);
 
-	// Lines + punch card: retry repositories whose stats are still computing
-	/** @type {Object<string, RepoCache>} */
+	// Lines: retry repositories whose stats are still computing
+	/** @type {Object<string, {added: number, removed: number}>} */
 	const cache = {};
 	const old = previous?.cache ?? {};
-	let pending = repos.map((r) => ({ repo: r.nameWithOwner, key: hash(r.id), lines: null, punch: null }));
+	let pending = repos.map((r) => ({ repo: r.nameWithOwner, key: hash(r.id) }));
 
 	for (let round = 0; round < 6 && pending.length; round++) {
 		if (round) {
 			await sleep(5000);
 		}
 
-		const results = await pool(pending, 8, (p) => repoStats(p.repo, viewer.login));
+		const results = await pool(pending, 8, (p) => repoLines(p.repo, viewer.login));
 
 		pending = pending.filter((p, i) => {
-			p.lines ??= results[i]?.lines ?? null;
-			p.punch ??= results[i]?.punch ?? null;
-
-			if (p.lines && p.punch) {
-				cache[p.key] = { ...p.lines, punch: p.punch };
-
-				return false;
+			if (results[i]) {
+				cache[p.key] = results[i];
 			}
 
-			return true;
+			return !results[i];
 		});
 	}
 
 	for (const p of pending) {
-		const prev = old[p.key];
-		cache[p.key] = {
-			added: p.lines?.added ?? prev?.added ?? 0,
-			removed: p.lines?.removed ?? prev?.removed ?? 0,
-			punch: p.punch ?? prev?.punch ?? new Array(168).fill(0),
-		};
+		cache[p.key] = { added: old[p.key]?.added ?? 0, removed: old[p.key]?.removed ?? 0 };
 	}
 
 	if (pending.length) {
-		console.warn(`Stats still computing for ${pending.length} repositories, cached values used`);
+		console.warn(`Line stats still computing for ${pending.length} repositories, cached values used`);
 	}
+
+	// Punch card from the viewer's own commits of the last 12 months
+	const since = new Date(yearAgo).toISOString();
+	const dates = (await pool(repos, 6, (r) => commitDates(r.nameWithOwner, viewer.id, since))).flat().filter(Boolean);
 
 	const entries = Object.values(cache);
 
@@ -372,7 +416,7 @@ async function collect(previous) {
 		totalDays: days.length,
 		longestStreak: longestStreak(days.map((d) => d.contributionCount)),
 		months: byMonth(days),
-		punch: entries.reduce((sum, e) => sum.map((v, i) => v + (e.punch[i] ?? 0)), new Array(168).fill(0)),
+		punch: punchCard(dates),
 		languages: [...languages.values()].sort((a, b) => b.size - a.size),
 		cache,
 	};
@@ -383,22 +427,19 @@ async function collect(previous) {
 // ---------------------------------------------------------------------------
 
 const THEMES = {
-	// Brand palette from flart.studio: red #8f0808, greys #696969 / #e5e5e5 / #f8f8f8
+	// Brand palette from flart.studio: red #8f0808, greys #e5e5e5 / #f8f8f8
 	dark: {
 		panel: '#161b22', border: '#30363d', text: '#e6edf3', muted: '#8b949e',
-		faint: '#21262d', accent: '#d64545', frame: '#696969', dots: '#30363d',
+		faint: '#21262d', accent: '#d64545',
 	},
 	light: {
 		panel: '#f8f8f8', border: '#e5e5e5', text: '#222222', muted: '#999999',
-		faint: '#eeeeee', accent: '#8f0808', frame: '#696969', dots: '#e5e5e5',
+		faint: '#eeeeee', accent: '#8f0808',
 	},
 };
 
 const W = 880;
 
-/** Glyph paths of the Flart Studio logo (45×45 artboard). */
-const LOGO_F = 'm22.038,13.625v.95h-7.925v7.325h6.925v.95h-6.925v8.325h-1.125V13.625h9.05Z';
-const LOGO_S = 'm25.825,30.375c-.958-.667-1.496-1.616-1.611-2.851h1.15c.082.884.486,1.584,1.211,2.101.727.517,1.713.774,2.963.774,1.033,0,1.854-.262,2.463-.787.607-.525.912-1.171.912-1.938,0-.533-.162-.971-.486-1.312-.326-.341-.73-.604-1.213-.788-.484-.183-1.143-.383-1.975-.6-1-.267-1.809-.529-2.426-.787-.617-.259-1.143-.646-1.574-1.163-.435-.517-.65-1.208-.65-2.075,0-.633.191-1.221.574-1.762s.916-.971,1.6-1.288c.684-.316,1.459-.475,2.326-.475,1.416,0,2.562.354,3.438,1.062.875.708,1.346,1.688,1.412,2.938h-1.125c-.051-.9-.4-1.633-1.051-2.2-.648-.566-1.549-.85-2.699-.85-.967,0-1.768.25-2.4.75s-.949,1.108-.949,1.825c0,.634.178,1.146.537,1.538.357.392.801.691,1.324.899.525.209,1.221.43,2.088.663.951.25,1.713.496,2.287.737.576.242,1.062.592,1.463,1.051.4.458.6,1.07.6,1.837,0,.7-.191,1.334-.574,1.9s-.916,1.008-1.6,1.324-1.451.476-2.301.476c-1.517.001-2.755-.332-3.714-.999Z';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -473,44 +514,21 @@ ${extra}</style>`;
  */
 function renderBanner(name) {
 	const t = THEMES[name];
-	const H = 150;
+	const H = 76;
 	const o = [];
 
-	o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(PROFILE.name)} — ${esc(PROFILE.subtitle)}">`);
+	o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(PROFILE.subtitle)}">`);
 	o.push(style(t));
+	o.push(`<text x="0" y="20" font-size="17" class="t" style="font-family:${THIN};font-weight:300">${esc(PROFILE.subtitle)}</text>`);
 
-	// Decorative dot grid, as on the flart.studio product pages
-	o.push(`<g fill="${t.dots}">`);
-
-	for (let y = 12; y < H; y += 24) {
-		for (let dx = 12; dx < 160; dx += 24) {
-			o.push(`<circle cx="${W - dx}" cy="${y}" r="2"/>`);
-		}
-	}
-
-	o.push('</g>');
-
-	// Logo: the original 45×45 mark scaled up
-	o.push('<g transform="translate(0 8) scale(1.84)"><g class="a">');
-	o.push(`<rect x=".5" y=".5" width="44" height="44" fill="none" stroke="${t.frame}" stroke-width=".55"/>`);
-	o.push(`<path d="${LOGO_F}" fill="${t.accent}"/><path d="${LOGO_S}" fill="${t.text}"/>`);
-	o.push('</g></g>');
-
-	const x = 114;
+	let x = 0;
 	o.push('<g class="a" style="animation-delay:.1s">');
-	o.push(`<text x="${x}" y="24" font-size="15" class="r" style="font-family:${THIN};font-weight:300">${esc(PROFILE.kicker)}</text>`);
-	o.push(`<text x="${x - 2}" y="72" font-size="50" class="thin t" letter-spacing="2">${esc(PROFILE.name.toUpperCase())}</text>`);
-	o.push(`<text x="${x}" y="100" font-size="15" class="m">${esc(PROFILE.subtitle)} · since ${PROFILE.since}</text>`);
-	o.push('</g>');
-
-	let bx = x;
-	o.push('<g class="a" style="animation-delay:.2s">');
 
 	for (const label of PROFILE.badges) {
 		const w = Math.round(capsWidth(label, 10.5, 1.5) + 22);
-		o.push(`<rect x="${bx + 0.5}" y="118.5" width="${w}" height="26" fill="none" stroke="${t.border}"/>`);
-		o.push(`<text x="${bx + w / 2}" y="135.5" text-anchor="middle" font-size="10.5" class="caps t">${esc(label)}</text>`);
-		bx += w + 8;
+		o.push(`<rect x="${x + 0.5}" y="40.5" width="${w}" height="26" fill="none" stroke="${t.border}"/>`);
+		o.push(`<text x="${x + w / 2}" y="57.5" text-anchor="middle" font-size="10.5" class="caps t">${esc(label)}</text>`);
+		x += w + 8;
 	}
 
 	o.push('</g></svg>');
@@ -603,7 +621,7 @@ function renderCard(s, name) {
 	const order = [1, 2, 3, 4, 5, 6, 0];
 	const maxPunch = Math.max(1, ...s.punch);
 	const totalPunch = s.punch.reduce((x, y) => x + y, 0) || 1;
-	heading(0, punchY, 'When I code', 'by hour, in the local time of each commit');
+	heading(0, punchY, 'When I code', 'commits of the last 12 months, Kyiv time');
 	a('<g class="a" style="animation-delay:.55s">');
 
 	order.forEach((day, row) => {

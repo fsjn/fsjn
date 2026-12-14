@@ -3,7 +3,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg">
-  <img alt="Flart Studio — Premium elements &amp; extensions for Joomla and WordPress" src="assets/banner-dark.svg" width="100%">
+  <img alt="Flart Studio — Premium elements &amp; extensions for YOOtheme Pro — Joomla and WordPress, since 2008" src="assets/banner-dark.svg" width="100%">
 </picture>
 </a>
 
@@ -41,4 +41,5 @@
 <a href="https://flart.studio/yootheme-pro/lazy-video" title="Lazy Video"><img src="assets/products/lazy-video.svg" alt="Lazy Video" width="132"></a>
 <a href="https://flart.studio/yootheme-pro/marquee" title="Marquee"><img src="assets/products/marquee.svg" alt="Marquee" width="132"></a>
 <a href="https://flart.studio/yootheme-pro/unfold" title="Unfold"><img src="assets/products/unfold.svg" alt="Unfold" width="132"></a>
+<a href="https://flart.studio" title="Coming soon"><img src="assets/products/coming-soon.svg" alt="Coming soon" width="132"></a>
 </p>
