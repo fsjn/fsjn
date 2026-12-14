@@ -8,6 +8,6 @@ text{font-family:'FS Work Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helv
 @keyframes f{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.a{animation:none}}
 .l{fill:#8b949e}</style>
-<g transform="translate(50 12) scale(1.25)" fill="none" stroke="#8b949e" stroke-width="1.2" color="#8b949e"><rect x="8" y="12" width="32" height="24"/><path d="M21 19v10l8-5z"/></g>
+<svg x="50" y="12" width="60" height="60" viewBox="0 0 48 48" fill="#8b949e"><path d="M43,9v30H5V9H43 M44,8H4v32h40V8L44,8z M22,20.7l5.941,3.3L22,27.3V20.7 M21,19v10l9-5L21,19L21,19z"></path></svg>
 <text x="80" y="104" font-size="11.5" text-anchor="middle" class="caps l">Lazy Video</text>
 </svg>

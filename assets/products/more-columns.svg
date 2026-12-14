@@ -8,6 +8,6 @@ text{font-family:'FS Work Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helv
 @keyframes f{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.a{animation:none}}
 .l{fill:#8b949e}</style>
-<g transform="translate(50 12) scale(1.25)" fill="none" stroke="#8b949e" stroke-width="1.2" color="#8b949e"><rect x="11" y="10" width="6" height="28"/><rect x="21" y="10" width="6" height="28"/><rect x="31" y="10" width="6" height="28"/></g>
+<svg x="50" y="12" width="60" height="60" viewBox="0 0 48 48" fill="#8b949e"><path d="M39,9v30h-6V9H39 M27,9v30h-6V9H27 M15,9v30H9V9H15 M40,8h-8v32h8V8L40,8z M28,8h-8v32h8V8L28,8z M16,8H8v32h8V8L16,8z"></path></svg>
 <text x="80" y="104" font-size="11.5" text-anchor="middle" class="caps l">More Columns</text>
 </svg>

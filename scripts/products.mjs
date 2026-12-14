@@ -1,124 +1,152 @@
 /**
  * Flart Studio product catalogue for the profile grid.
  *
- * Icons are line drawings on a 48×48 grid, matching the thin outline style
- * used on flart.studio. Each `icon` is SVG markup without the root element;
- * it is stroked with the current theme colour and never filled unless the
- * element sets `fill` itself.
+ * Icons are the original outline glyphs from flart.studio (filled paths,
+ * usually on a 48×48 artboard); the renderer paints them in one colour.
  */
 
 /**
  * @typedef {object} Product
- * @property {string} slug  File name of the rendered tile
- * @property {string} name  Display name
- * @property {string} url   Product page
- * @property {string} icon  Inner SVG markup (48×48)
+ * @property {string} slug     File name of the rendered tile
+ * @property {string} name     Display name
+ * @property {string} url      Product page
+ * @property {string} viewBox  Icon artboard
+ * @property {string} icon     Inner SVG markup of the icon
  */
-
-const SITE = 'https://flart.studio';
-
-/** Small filled dot helper. */
-const dot = (x, y, r = 1.1) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" stroke="none"/>`;
 
 /** @type {readonly Product[]} */
 export const PRODUCTS = Object.freeze([
 	{
-		slug: 'teaser-card',
-		name: 'Teaser Card',
-		icon: '<path d="M10 16v-6h6M32 10h6v6M38 32v6h-6M16 38h-6v-6"/>',
+		"slug": "teaser-card",
+		"name": "Teaser Card",
+		"url": "https://flart.studio/yootheme-pro/teaser-card",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M9,8h7v1H9v7H8V9V8H9z M39,8h-7v1h7v7h1V9V8H39z M39,39h-7v1h7h1v-1v-7h-1V39z M9,32H8v7v1h1h7v-1H9V32z\"></path>"
 	},
 	{
-		slug: 'circle-progress',
-		name: 'Circle Progress',
-		icon: '<path d="M24 8a16 16 0 1 1-14.8 9.9" /><path d="M11.6 13.7l1.6-1.6M15.6 10.4l1.9-1.1" />'
-			+ `<path d="M19.5 28.5l9-9"/>${dot(20, 20.5)}${dot(28, 27.5)}`,
+		"slug": "circle-progress",
+		"name": "Circle Progress",
+		"url": "https://flart.studio/yootheme-pro/circle-progress",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M18.53,30.177l-0.707-0.707L29.47,17.823l0.707,0.707L18.53,30.177z M42,24c0-9.925-8.075-18-18-18 c-1.382,0-2.76,0.158-4.096,0.469l0.227,0.974C21.392,7.149,22.694,7,24,7c9.374,0,17,7.626,17,17c0,9.375-7.626,17-17,17 S7,33.374,7,24c0-1.322,0.152-2.637,0.452-3.91l-0.974-0.229C6.161,21.208,6,22.601,6,24c0,9.925,8.075,18,18,18 C33.925,42,42,33.925,42,24z M10.071,14.253c0.279-0.397,0.576-0.786,0.894-1.165c0.981-1.172,2.109-2.203,3.354-3.066 c0.61-0.423,1.258-0.812,1.926-1.154l-0.456-0.89c-0.707,0.363-1.394,0.774-2.04,1.223c-1.317,0.914-2.512,2.006-3.55,3.246 c-0.336,0.401-0.651,0.812-0.945,1.232c-0.461,0.656-0.882,1.351-1.25,2.064l0.888,0.46C9.238,15.528,9.636,14.872,10.071,14.253z M19.5,18c-0.828,0-1.5,0.672-1.5,1.5s0.672,1.5,1.5,1.5s1.5-0.672,1.5-1.5S20.328,18,19.5,18z M28.5,27 c-0.828,0-1.5,0.672-1.5,1.5s0.672,1.5,1.5,1.5s1.5-0.672,1.5-1.5S29.328,27,28.5,27z\"></path>"
 	},
 	{
-		slug: 'counter-pro',
-		name: 'Counter Pro',
-		icon: '<circle cx="24" cy="24" r="16"/>'
-			+ '<text x="24" y="28.6" text-anchor="middle" font-family="Work Sans,Helvetica,Arial,sans-serif" font-size="13" fill="currentColor" stroke="none">36</text>',
+		"slug": "counter",
+		"name": "Counter Pro",
+		"url": "https://flart.studio/yootheme-pro/counter",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M24,42c-9.925,0-18-8.075-18-18S14.075,6,24,6c9.925,0,18,8.075,18,18S33.925,42,24,42z M24,7C14.626,7,7,14.626,7,24 c0,9.375,7.626,17,17,17s17-7.626,17-17C41,14.626,33.374,7,24,7z M16.325,18.856c0.69-0.56,1.584-0.84,2.682-0.84 c0.732,0,1.365,0.132,1.898,0.396c0.533,0.264,0.937,0.622,1.212,1.074c0.275,0.452,0.412,0.964,0.412,1.534 c0,0.668-0.191,1.244-0.574,1.728c-0.382,0.485-0.88,0.797-1.494,0.937v0.081c0.7,0.172,1.254,0.512,1.664,1.018 c0.409,0.506,0.614,1.167,0.614,1.986c0,0.613-0.14,1.165-0.42,1.655c-0.28,0.49-0.7,0.875-1.26,1.155 C20.499,29.86,19.826,30,19.039,30c-1.142,0-2.079-0.299-2.811-0.897c-0.733-0.597-1.142-1.445-1.228-2.544h1.422 c0.075,0.647,0.339,1.173,0.792,1.582c0.452,0.41,1.056,0.614,1.81,0.614c0.754,0,1.327-0.197,1.72-0.59 c0.393-0.392,0.59-0.901,0.59-1.526c0-0.808-0.27-1.389-0.808-1.744c-0.539-0.355-1.352-0.533-2.44-0.533h-0.372v-1.227h0.388 c0.991-0.011,1.739-0.175,2.246-0.493c0.506-0.318,0.759-0.81,0.759-1.478c0-0.571-0.186-1.028-0.557-1.373 c-0.372-0.345-0.903-0.517-1.592-0.517c-0.668,0-1.207,0.172-1.616,0.517c-0.41,0.344-0.652,0.808-0.727,1.388h-1.438 C15.253,20.191,15.635,19.416,16.325,18.856z M29.025,19.227c-0.958,0-1.676,0.369-2.149,1.107 c-0.473,0.738-0.705,1.952-0.694,3.642c0.247-0.56,0.66-0.998,1.236-1.316c0.575-0.317,1.219-0.476,1.93-0.476 c1.11,0,1.996,0.345,2.658,1.034C32.669,23.906,33,24.859,33,26.075c0,0.733-0.143,1.389-0.429,1.97 c-0.285,0.581-0.715,1.045-1.292,1.389c-0.576,0.345-1.274,0.517-2.093,0.517c-1.109,0-1.976-0.248-2.6-0.743 c-0.625-0.495-1.061-1.179-1.309-2.051c-0.248-0.872-0.372-1.948-0.372-3.23c0-3.951,1.379-5.927,4.136-5.927 c1.056,0,1.885,0.285,2.489,0.856c0.603,0.571,0.958,1.292,1.067,2.164h-1.357C31.001,19.825,30.263,19.227,29.025,19.227z M27.732,23.709c-0.409,0.189-0.741,0.474-0.993,0.856c-0.254,0.383-0.381,0.847-0.381,1.397c0,0.818,0.238,1.484,0.711,1.995 c0.474,0.511,1.153,0.767,2.037,0.767c0.753,0,1.355-0.233,1.801-0.702c0.448-0.468,0.671-1.101,0.671-1.898 c0-0.839-0.216-1.499-0.646-1.978c-0.431-0.479-1.061-0.719-1.891-0.719C28.578,23.427,28.142,23.521,27.732,23.709z\"></path>"
 	},
 	{
-		slug: 'palette',
-		name: 'Palette',
-		icon: '<path d="M24 8C15 8 8 15 8 24s7 16 15 16c2 0 3-1.4 3-3 0-1.9-1.6-2.6-1.6-4.6 0-1.8 1.4-3.4 3.4-3.4H32c4.4 0 8-3.6 8-8C40 13.8 33 8 24 8z"/>'
-			+ dot(15.5, 22) + dot(19.5, 15.5) + dot(27, 13.5) + dot(33, 18.5),
+		"slug": "palette",
+		"name": "Palette",
+		"url": "https://flart.studio/yootheme-pro/palette",
+		"viewBox": "0 -960 960 960",
+		"icon": "<path d=\"M478-132q-71 0-134-27.5T234-234q-47-47-74.5-110.5T132-480q0-73 28-136.5T236.5-727q48.5-47 114-74T490-828q67 0 128 22t107.5 62q46.5 40 74.5 95t28 120q0 84-46.5 138.5T643-336h-70q-33 0-57 23.5T492-256q0 34 15 49t15 35q0 19-11 29.5T478-132Zm2-348Zm-224 10q12 0 21.5-9.5T287-501q0-12-9.5-21.5T256-532q-12 0-21.5 9.5T225-501q0 12 9.5 21.5T256-470Zm122-163q12 0 21.5-9.5T409-664q0-12-9.5-21.5T378-695q-12 0-21.5 9.5T347-664q0 12 9.5 21.5T378-633Zm204 0q12 0 21.5-9.5T613-664q0-12-9.5-21.5T582-695q-12 0-21.5 9.5T551-664q0 12 9.5 21.5T582-633Zm123 163q12 0 21.5-9.5T736-501q0-12-9.5-21.5T705-532q-12 0-21.5 9.5T674-501q0 12 9.5 21.5T705-470ZM478-154q11 0 16.5-4.5T500-172q0-14-15-27t-15-50q0-45 29.5-77t72.5-32h71q81 0 122-48t41-123q0-125-96-201t-220-76q-142 0-239 94.5T154-480q0 135 95 230.5T478-154Z\"></path>"
 	},
 	{
-		slug: 'animator',
-		name: 'Animator',
-		icon: '<circle cx="19" cy="29" r="8.5"/><circle cx="24" cy="24" r="8.5"/><circle cx="29" cy="19" r="8.5"/>',
+		"slug": "animator",
+		"name": "Animator",
+		"url": "https://flart.studio/yootheme-pro/animator",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M30,7c-4.6,0-8.53,2.81-10.18,6.82c-2.51,1.03-4.56,2.97-5.73,5.4c-0.1,0.2-0.17,0.41-0.25,0.62l-0.06,0.02 C9.66,21.57,7,25.55,7,30.02C7,36.07,11.93,41,17.98,41c4.42,0,8.39-2.63,10.12-6.7l0.06-0.14c0.16-0.06,0.32-0.12,0.48-0.19h0.01 c2.5-1.16,4.48-3.23,5.53-5.79C38.19,26.53,41,22.6,41,18C41,11.92,36.08,7,30,7z M17.98,40.04c-5.53,0-10.03-4.49-10.03-10.02 c0-3.79,2.12-7.18,5.44-8.89C13.14,22.04,13,23.01,13,24c0,6.08,4.92,11,11,11c0.99,0,1.96-0.14,2.87-0.39 C25.16,37.93,21.75,40.04,17.98,40.04z M24,34c-5.51,0-10-4.49-10-10c0-3.85,2.19-7.2,5.38-8.87C19.13,16.04,19,17.01,19,18 c0,6.08,4.92,11,11,11c0.99,0,1.95-0.13,2.86-0.38C31.19,31.81,27.84,34,24,34z M33.4,27.4C32.34,27.79,31.19,28,30,28 c-5.51,0-10-4.49-10-10c0-1.19,0.21-2.34,0.6-3.4c1.06-0.39,2.21-0.6,3.4-0.6c5.51,0,10,4.49,10,10C34,25.19,33.79,26.34,33.4,27.4 z M34.62,26.87C34.87,25.96,35,24.99,35,24c0-6.08-4.92-11-11-11c-0.99,0-1.95,0.13-2.86,0.38C22.81,10.19,26.16,8,30,8 c5.51,0,10,4.49,10,10C40,21.85,37.81,25.2,34.62,26.87z\"></path>"
 	},
 	{
-		slug: 'changelog',
-		name: 'Changelog',
-		icon: '<rect x="9" y="10" width="30" height="28"/><path d="M14 17h6M14 24h6M14 31h6M25 25l3 3 6-7"/>',
+		"slug": "changelog",
+		"name": "Changelog",
+		"url": "https://flart.studio/yootheme-pro/changelog",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M19,15v1h-8v-1H19L19,15z M19,23h-8v1h8V23L19,23z M19,31h-8v1h8V31L19,31z M37,19.29l-8,8l-4-4L24.29,24L29,28.71 L37.71,20L37,19.29z M42,9H6v30h36V9 M43,8v32H5V8H43L43,8z\"></path>"
 	},
 	{
-		slug: 'switcher-pro',
-		name: 'Switcher Pro',
-		icon: '<path d="M8 14h11l3 4h18v21H8z"/><path d="M24 11h4M31 11h9"/>',
+		"slug": "switcher",
+		"name": "Switcher Pro",
+		"url": "https://flart.studio/yootheme-pro/switcher",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M15.49,9l3.731,4.628l0.3,0.372H20h22v25H6V9H15.49 M15.969,8H5v32h38V13H20L15.969,8L15.969,8z M43,8h-8v1h8V8L43,8z M31,8h-8v1h8V8L31,8z\"></path>"
 	},
 	{
-		slug: 'table-9-pro',
-		name: 'Table 9 Pro',
-		icon: '<rect x="8" y="12" width="32" height="24"/><path d="M8 18h32M8 24h32M8 30h32M14.4 12v24M20.8 12v24M27.2 12v24M33.6 12v24"/>',
+		"slug": "table-pro",
+		"name": "Table 9 Pro",
+		"url": "https://flart.studio/yootheme-pro/table-pro",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M4,9v31h41V9H4z M14,39H5v-9h9V39z M14,29H5v-9h9V29z M14,19H5v-9h9V19z M24,39h-9v-9h9V39z M24,29h-9v-9h9V29z M24,19h-9 v-9h9V19z M34,39h-9v-9h9V39z M34,29h-9v-9h9V29z M34,19h-9v-9h9V19z M44,39h-9v-9h9V39z M44,29h-9v-9h9V29z M44,19h-9v-9h9V19z\"></path>"
 	},
 	{
-		slug: 'grid-pro',
-		name: 'Grid Pro',
-		icon: '<rect x="11" y="11" width="10" height="10"/><rect x="27" y="11" width="10" height="10"/><rect x="11" y="27" width="10" height="10"/><rect x="27" y="27" width="10" height="10"/>',
+		"slug": "grid-pro",
+		"name": "Grid Pro",
+		"url": "https://flart.studio/yootheme-pro/grid-pro",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M20,9v11H9V9H20 M21,8H8v13h13V8L21,8z M39,9v11H28V9H39 M40,8H27v13h13V8L40,8z M39,28v11H28V28H39 M40,27H27v13h13V27 L40,27z M20,28v11H9V28H20 M21,27H8v13h13V27L21,27z\"></path>"
 	},
 	{
-		slug: 'more-columns',
-		name: 'More Columns',
-		icon: '<rect x="11" y="10" width="6" height="28"/><rect x="21" y="10" width="6" height="28"/><rect x="31" y="10" width="6" height="28"/>',
+		"slug": "more-columns",
+		"name": "More Columns",
+		"url": "https://flart.studio/yootheme-pro/more-columns",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M39,9v30h-6V9H39 M27,9v30h-6V9H27 M15,9v30H9V9H15 M40,8h-8v32h8V8L40,8z M28,8h-8v32h8V8L28,8z M16,8H8v32h8V8L16,8z\"></path>"
 	},
 	{
-		slug: 'load-more',
-		name: 'Load More',
-		icon: '<path d="M30.5 9.4A16 16 0 1 0 40 24"/>',
+		"slug": "load-more",
+		"name": "Load More",
+		"url": "https://flart.studio/yootheme-pro/load-more",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M24,42c-9.925,0-18-8.075-18-18S14.075,6,24,6v1C14.626,7,7,14.626,7,24c0,9.375,7.626,17,17,17s17-7.626,17-17h1 C42,33.925,33.925,42,24,42z\"></path>"
 	},
 	{
-		slug: 'row-grid-layouts',
-		name: 'Row Grid Layouts',
-		icon: '<rect x="9" y="10" width="5" height="28"/><rect x="18" y="10" width="21" height="28"/>',
+		"slug": "row-grid-layouts",
+		"name": "Row Grid Layouts",
+		"url": "https://flart.studio/yootheme-pro/row-grid-layouts",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M12,9v30H6V9H12 M13,8H5v32h8V8L13,8z M42,9v30H18V9H42 M43,8H17v32h26V8L43,8z\"></path>"
 	},
 	{
-		slug: 'shape-dividers',
-		name: 'Shape Dividers',
-		icon: '<path d="M10 18v-6h28v6M8 23h32"/>'
-			+ [10, 17, 24, 31, 38].map((x) => dot(x, 30, 0.8) + dot(x, 36, 0.8)).join(''),
+		"slug": "shape-dividers",
+		"name": "Shape Dividers",
+		"url": "https://flart.studio/yootheme-pro/shape-dividers",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M7,38H5v2h2V38z M43,38h-2v2h2V38z M43,30h-2v2h2V30z M7,30H5v2h2V30z M25,38h-2v2h2V38z M16,38h-2v2h2V38z M34,38h-2v2h2 V38z M43,8v10h-1V9H6v9H5V8H43z M45,24H3v-1h42V24z\"></path>"
 	},
 	{
-		slug: 'toggle',
-		name: 'Toggle',
-		icon: '<path d="M6 24s7-11 18-11 18 11 18 11-7 11-18 11S6 24 6 24z"/><circle cx="24" cy="24" r="5"/>',
+		"slug": "toggle",
+		"name": "Toggle",
+		"url": "https://flart.studio/yootheme-pro/toggle",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M24,18c3.30841,0,6,2.69159,6,6s-2.69159,6-6,6-6-2.69159-6-6,2.69159-6,6-6M24,17c-3.86599,0-7,3.13401-7,7s3.13401,7,7,7,7-3.13401,7-7-3.13401-7-7-7h0Z\"></path><path d=\"M24,11c9.12785,0,15.19207,10.71512,16.38102,13.00056-1.18658,2.28634-7.23753,12.99944-16.38102,12.99944-9.12785,0-15.19207-10.71512-16.38102-13.00056,1.18658-2.28634,7.23753-12.99944,16.38102-12.99944M24,10c-10.9375,0-17.5,14-17.5,14,0,0,6.5625,14,17.5,14s17.5-14,17.5-14c0,0-6.5625-14-17.5-14h0Z\"></path>"
 	},
 	{
-		slug: 'modal',
-		name: 'Modal',
-		icon: `<rect x="9" y="11" width="30" height="26"/><path d="M9 17h30"/>${dot(35, 14, 0.9)}`,
+		"slug": "modal",
+		"name": "Modal",
+		"url": "https://flart.studio/yootheme-pro/modal",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M42,9v30H6V9h36M43,8H5v32h38V8h0Z\"></path><rect x=\"5\" y=\"17\" width=\"38\" height=\"1\"></rect><rect x=\"37\" y=\"12\" width=\"2\" height=\"2\"></rect>"
 	},
 	{
-		slug: 'off-canvas',
-		name: 'Off-canvas',
-		icon: '<rect x="9" y="11" width="30" height="26"/><path d="M20 11v26M12 15h5M12 18h5M12 21h5"/>',
+		"slug": "off-canvas",
+		"name": "Off-canvas",
+		"url": "https://flart.studio/yootheme-pro/off-canvas",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M42,9v30H6V9h36M43,8H5v32h38V8h0Z\"></path><rect x=\"17\" y=\"8\" width=\"1\" height=\"32\"></rect><polygon points=\"15 12 8 12 8 13 15 13 15 12 15 12\"></polygon><polygon points=\"15 15 8 15 8 16 15 16 15 15 15 15\"></polygon><polygon points=\"15 18 8 18 8 19 15 19 15 18 15 18\"></polygon>"
 	},
 	{
-		slug: 'lazy-video',
-		name: 'Lazy Video',
-		icon: '<rect x="8" y="12" width="32" height="24"/><path d="M21 19v10l8-5z"/>',
+		"slug": "lazy-video",
+		"name": "Lazy Video",
+		"url": "https://flart.studio/yootheme-pro/lazy-video",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M43,9v30H5V9H43 M44,8H4v32h40V8L44,8z M22,20.7l5.941,3.3L22,27.3V20.7 M21,19v10l9-5L21,19L21,19z\"></path>"
 	},
 	{
-		slug: 'marquee',
-		name: 'Marquee',
-		icon: '<path d="M17 10H9v28h8M31 10h8v28h-8M36 24H13M18 19l-5 5 5 5"/>',
+		"slug": "marquee",
+		"name": "Marquee",
+		"url": "https://flart.studio/yootheme-pro/marquee",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M27,8v9h1v-8h14v31h-14v-8h-1v9h16V8h-16ZM21,17v-9H5v33h16v-9h-1v8H6V9h14v8h1Z\"></path><path d=\"M16.1,29.6l.8-.8-4-3.8h23.1v-1H12.8l4-3.8-.8-.8-5.2,5,5.2,5.1.1.1Z\"></path>"
 	},
 	{
-		slug: 'unfold',
-		name: 'Unfold',
-		icon: '<path d="M17 15l7-6 7 6M17 33l7 6 7-6"/>',
-	},
-].map((p) => Object.freeze({ ...p, url: SITE })));
+		"slug": "unfold",
+		"name": "Unfold",
+		"url": "https://flart.studio/yootheme-pro/unfold",
+		"viewBox": "0 0 48 48",
+		"icon": "<path d=\"M33.32,18.59l-9.32-9.24-9.32,9.24-.68-.68,10-9.92,10,9.92-.68.68ZM34,30.08l-.68-.68-9.32,9.24-9.32-9.24-.68.68,10,9.92,10-9.92Z\"></path>"
+	}
+].map((p) => Object.freeze(p)));

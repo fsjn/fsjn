@@ -744,7 +744,7 @@ function renderProduct(p) {
 	return [
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(p.name)}">`,
 		style(THEMES.dark, `.l{fill:${color}}`),
-		`<g transform="translate(${w / 2 - 30} 12) scale(1.25)" fill="none" stroke="${color}" stroke-width="1.2" color="${color}">${p.icon}</g>`,
+		`<svg x="${w / 2 - 30}" y="12" width="60" height="60" viewBox="${p.viewBox}" fill="${color}">${p.icon}</svg>`,
 		`<text x="${w / 2}" y="104" font-size="11.5" text-anchor="middle" class="caps l">${esc(p.name)}</text>`,
 		'</svg>',
 	].join('\n');
