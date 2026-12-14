@@ -1,0 +1,54 @@
+name: Metrics
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/metrics.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: metrics
+  cancel-in-progress: true
+
+jobs:
+  metrics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: lowlighter/metrics@latest
+        with:
+          token: ${{ secrets.METRICS_TOKEN }}
+          committer_token: ${{ secrets.GITHUB_TOKEN }}
+          filename: metrics.svg
+          template: classic
+          config_timezone: Europe/Kyiv
+          config_display: large
+
+          # Aggregated sections only: no repository names, code or commit messages
+          base: header, activity, community, repositories
+          repositories_forks: no
+          repositories_affiliations: owner
+
+          plugin_isocalendar: yes
+          plugin_isocalendar_duration: full-year
+
+          plugin_languages: yes
+          plugin_languages_limit: 8
+          plugin_languages_details: percentage
+          plugin_languages_ignored: html, dockerfile, shell, makefile
+          plugin_languages_colors: github
+
+          plugin_habits: yes
+          plugin_habits_from: 200
+          plugin_habits_days: 30
+          plugin_habits_charts: yes
+          plugin_habits_trim: yes
+          plugin_habits_languages_limit: 6
+
+          plugin_lines: yes
+          plugin_lines_sections: base
+          plugin_lines_history_limit: 1
