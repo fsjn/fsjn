@@ -1,15 +1,21 @@
 #!/usr/bin/env node
 /**
- * Flart Studio profile card generator.
+ * Flart Studio GitHub profile generator.
  *
- * Collects aggregated statistics from all repositories owned by the token
- * owner (private ones included) and renders dark and light SVG cards.
- * Nothing that identifies a private repository (name, path, message) is
- * written to the output.
+ * Collects aggregated statistics from every repository owned by the token
+ * owner (private ones included) and renders:
+ *   assets/banner-{dark,light}.svg   brand header
+ *   assets/card-{dark,light}.svg     developer metrics
+ *   assets/products/<slug>.svg       product grid tiles
+ *
+ * The SVGs are transparent and edge-to-edge: the README box already provides
+ * the frame and padding. Nothing that identifies a private repository (name,
+ * path, message, id) is written to the output; per-repository caches are
+ * keyed by hashes.
  *
  * Usage:
- *   GH_TOKEN=... node scripts/card.mjs          fetch + render
- *   node scripts/card.mjs --render-only         render from data/stats.json
+ *   GH_TOKEN=... node scripts/card.mjs     fetch + render
+ *   node scripts/card.mjs --render-only    render from data/stats.json
  *
  * Requires Node 20+ (global fetch), no dependencies.
  */
@@ -18,6 +24,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { PRODUCTS } from './products.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STATS_FILE = resolve(ROOT, 'data/stats.json');
@@ -25,18 +32,13 @@ const API = 'https://api.github.com';
 
 /** Static profile content. */
 const PROFILE = Object.freeze({
-	title: 'Anatoliy · Flart Studio',
-	subtitle: 'Premium elements & extensions for YOOtheme Pro — Joomla & WordPress',
+	name: 'Flart Studio',
+	kicker: 'YOOtheme Pro',
+	subtitle: 'Premium elements & extensions for Joomla and WordPress',
 	since: 2008,
+	products: 22,
 	site: 'flart.studio',
-	badges: [
-		['Since 2008', 'gold'],
-		['23+ commercial plugins', 'violet'],
-		['YOOtheme Pro', 'cyan'],
-		['PHP', 'php'],
-		['Joomla', 'joomla'],
-		['WordPress', 'wp'],
-	],
+	badges: ['PHP', 'JavaScript', 'Joomla', 'WordPress', 'YOOtheme Pro', 'UIkit'],
 });
 
 /** Languages that are noise for this profile. */
@@ -46,20 +48,29 @@ const IGNORED_LANGUAGES = new Set([
 ]);
 
 /**
+ * @typedef {object} RepoCache
+ * @property {number} added    Lines added by the user
+ * @property {number} removed  Lines removed by the user
+ * @property {number[]} punch  168 commit counts, index = weekday * 24 + hour
+ */
+
+/**
  * @typedef {object} Stats
- * @property {string} login
- * @property {string} updated ISO date of the last fetch
- * @property {number} commits Commit contributions in the last 12 months
- * @property {number} repositories Owned, non-fork repositories
- * @property {number} releases Releases across owned repositories
- * @property {number} added Lines added by the user (all time)
- * @property {number} removed Lines removed by the user (all time)
- * @property {number} activeDays Days with at least one contribution
- * @property {number} totalDays Days in the calendar window
- * @property {number} peak Highest daily contribution count
+ * @property {string} updated            ISO date of the last fetch
+ * @property {number} commits            Commit contributions, last 12 months
+ * @property {number} repositories       Owned, non-fork repositories
+ * @property {number} releases           Published releases, all time
+ * @property {number} releasesYear       Published releases, last 12 months
+ * @property {?string} lastRelease       ISO date of the newest release
+ * @property {number} added              Lines added (all time)
+ * @property {number} removed            Lines removed (all time)
+ * @property {number} activeDays         Days with contributions, last 12 months
+ * @property {number} totalDays          Days in the calendar window
+ * @property {number} longestStreak      Longest run of active days
+ * @property {Array<{month: string, count: number}>} months  Contributions per month
+ * @property {number[]} punch            168 aggregated commit counts
  * @property {Array<{name: string, color: string, size: number}>} languages
- * @property {Array<Array<{date: string, count: number, level: number}>>} weeks
- * @property {Object<string, {added: number, removed: number}>} lines Per-repo cache keyed by opaque id
+ * @property {Object<string, RepoCache>} cache  Per-repository cache keyed by hash
  */
 
 // ---------------------------------------------------------------------------
@@ -73,7 +84,7 @@ const token = process.env.GH_TOKEN ?? '';
  * @param {RequestInit} [init]
  * @returns {Promise<Response>}
  */
-const gh = (path, init = {}) => fetch(path.startsWith('http') ? path : `${API}${path}`, {
+const gh = (path, init = {}) => fetch(`${API}${path}`, {
 	...init,
 	headers: {
 		Authorization: `Bearer ${token}`,
@@ -83,6 +94,17 @@ const gh = (path, init = {}) => fetch(path.startsWith('http') ? path : `${API}${
 		...init.headers,
 	},
 });
+
+/** @param {number} ms */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Opaque cache key, so the public stats file holds no repository identifiers.
+ *
+ * @param {string} id
+ * @returns {string}
+ */
+const hash = (id) => createHash('sha256').update(id).digest('hex').slice(0, 16);
 
 /**
  * @param {string} query
@@ -106,12 +128,6 @@ async function graphql(query, variables = {}) {
 	}
 }
 
-/** Opaque cache key, so the public stats file holds no repository identifiers. */
-const key = (id) => createHash('sha256').update(id).digest('hex').slice(0, 16);
-
-/** @param {number} ms */
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 const CALENDAR_QUERY = `query {
 	viewer {
 		login
@@ -119,7 +135,7 @@ const CALENDAR_QUERY = `query {
 			totalCommitContributions
 			restrictedContributionsCount
 			contributionCalendar {
-				weeks { contributionDays { date contributionCount contributionLevel } }
+				weeks { contributionDays { date contributionCount } }
 			}
 		}
 	}
@@ -133,7 +149,10 @@ const REPOS_QUERY = `query ($after: String) {
 			nodes {
 				id
 				nameWithOwner
-				releases { totalCount }
+				releases(first: 100, orderBy: { field: CREATED_AT, direction: DESC }) {
+					totalCount
+					nodes { publishedAt isDraft }
+				}
 				languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
 					edges { size node { name color } }
 				}
@@ -142,135 +161,58 @@ const REPOS_QUERY = `query ($after: String) {
 	}
 }`;
 
-const LEVELS = { NONE: 0, FIRST_QUARTILE: 1, SECOND_QUARTILE: 2, THIRD_QUARTILE: 3, FOURTH_QUARTILE: 4 };
-
 /**
- * Lines added/removed by `login` in one repository. GitHub computes these
- * stats lazily and answers 202 until ready, so callers retry.
+ * Reads a lazily computed statistics endpoint. GitHub answers 202 until the
+ * data is ready, so this returns null and the caller retries later.
  *
- * @param {string} nameWithOwner
- * @param {string} login
- * @returns {Promise<{added: number, removed: number}|null>} null while not ready
+ * @template T
+ * @param {string} path
+ * @param {(json: any) => T} parse
+ * @param {T} empty  Value for repositories without history (204)
+ * @returns {Promise<T|null>}
  */
-async function repoLines(nameWithOwner, login) {
-	const res = await gh(`/repos/${nameWithOwner}/stats/contributors`);
+async function statsEndpoint(path, parse, empty) {
+	const res = await gh(path);
 
 	if (res.status === 204) {
-		return { added: 0, removed: 0 };
+		return empty;
 	}
 
 	if (res.status !== 200) {
 		return null;
 	}
 
-	const authors = await res.json().catch(() => []);
-	const mine = Array.isArray(authors)
-		? authors.filter((a) => a?.author?.login?.toLowerCase() === login.toLowerCase())
-		: [];
+	const json = await res.json().catch(() => null);
 
-	return mine.flatMap((a) => a.weeks ?? []).reduce(
-		(sum, w) => ({ added: sum.added + (w.a ?? 0), removed: sum.removed + (w.d ?? 0) }),
-		{ added: 0, removed: 0 },
-	);
+	return json === null ? null : parse(json);
 }
 
 /**
- * @param {Stats|null} previous
- * @returns {Promise<Stats>}
+ * Lines added/removed by `login` and the commit punch card of one repository.
+ *
+ * @param {string} repo  owner/name
+ * @param {string} login
+ * @returns {Promise<{lines: ?{added: number, removed: number}, punch: ?number[]}>}
  */
-async function collect(previous) {
-	if (!token) {
-		throw new Error('GH_TOKEN is not set');
-	}
+async function repoStats(repo, login) {
+	const [lines, punch] = await Promise.all([
+		statsEndpoint(`/repos/${repo}/stats/contributors`, (authors) => (Array.isArray(authors) ? authors : [])
+			.filter((a) => a?.author?.login?.toLowerCase() === login.toLowerCase())
+			.flatMap((a) => a.weeks ?? [])
+			.reduce((s, w) => ({ added: s.added + (w.a ?? 0), removed: s.removed + (w.d ?? 0) }), { added: 0, removed: 0 }),
+		{ added: 0, removed: 0 }),
+		statsEndpoint(`/repos/${repo}/stats/punch_card`, (rows) => {
+			const out = new Array(168).fill(0);
 
-	const { viewer } = await graphql(CALENDAR_QUERY);
-	const cc = viewer.contributionsCollection;
-	const weeks = cc.contributionCalendar.weeks.map((w) => w.contributionDays.map((d) => ({
-		date: d.date,
-		count: d.contributionCount,
-		level: LEVELS[d.contributionLevel] ?? 0,
-	})));
-	const days = weeks.flat();
-
-	/** @type {Array<any>} */
-	const repos = [];
-	let after = null;
-	let totalCount = 0;
-
-	do {
-		const page = (await graphql(REPOS_QUERY, { after })).viewer.repositories;
-		totalCount = page.totalCount;
-		repos.push(...page.nodes);
-		after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
-	} while (after);
-
-	const languages = new Map();
-
-	for (const repo of repos) {
-		for (const { size, node } of repo.languages.edges) {
-			if (IGNORED_LANGUAGES.has(node.name)) {
-				continue;
+			for (const [day, hour, count] of Array.isArray(rows) ? rows : []) {
+				out[day * 24 + hour] += count;
 			}
 
-			const entry = languages.get(node.name) ?? { name: node.name, color: node.color ?? '#8b949e', size: 0 };
-			entry.size += size;
-			languages.set(node.name, entry);
-		}
-	}
+			return out;
+		}, new Array(168).fill(0)),
+	]);
 
-	// Lines: warm all stats endpoints, then retry the pending ones.
-	const lines = { ...(previous?.lines ?? {}) };
-	let pending = repos;
-
-	for (let round = 0; round < 6 && pending.length; round++) {
-		if (round) {
-			await sleep(5000);
-		}
-
-		const results = await pool(pending, 8, (r) => repoLines(r.nameWithOwner, viewer.login));
-		pending = pending.filter((r, i) => {
-			const value = results[i];
-
-			if (value) {
-				lines[key(r.id)] = value;
-			}
-
-			return !value;
-		});
-	}
-
-	if (pending.length) {
-		console.warn(`Line stats still computing for ${pending.length} repositories, cached values used`);
-	}
-
-	const known = new Set(repos.map((r) => key(r.id)));
-
-	for (const id of Object.keys(lines)) {
-		if (!known.has(id)) {
-			delete lines[id];
-		}
-	}
-
-	const totals = Object.values(lines).reduce(
-		(s, v) => ({ added: s.added + v.added, removed: s.removed + v.removed }),
-		{ added: 0, removed: 0 },
-	);
-
-	return {
-		login: viewer.login,
-		updated: new Date().toISOString(),
-		commits: cc.totalCommitContributions + cc.restrictedContributionsCount,
-		repositories: totalCount,
-		releases: repos.reduce((s, r) => s + r.releases.totalCount, 0),
-		added: totals.added,
-		removed: totals.removed,
-		activeDays: days.filter((d) => d.count > 0).length,
-		totalDays: days.length,
-		peak: Math.max(0, ...days.map((d) => d.count)),
-		languages: [...languages.values()].sort((a, b) => b.size - a.size),
-		weeks,
-		lines,
-	};
+	return { lines, punch };
 }
 
 /**
@@ -280,10 +222,10 @@ async function collect(previous) {
  * @param {T[]} items
  * @param {number} size
  * @param {(item: T) => Promise<R>} fn
- * @returns {Promise<R[]>}
+ * @returns {Promise<Array<R|null>>}
  */
 async function pool(items, size, fn) {
-	const out = new Array(items.length);
+	const out = new Array(items.length).fill(null);
 	let next = 0;
 
 	const worker = async () => {
@@ -298,219 +240,539 @@ async function pool(items, size, fn) {
 	return out;
 }
 
+/**
+ * @param {number[]} counts  Daily counts in date order
+ * @returns {number}
+ */
+function longestStreak(counts) {
+	let best = 0;
+	let run = 0;
+
+	for (const c of counts) {
+		run = c > 0 ? run + 1 : 0;
+		best = Math.max(best, run);
+	}
+
+	return best;
+}
+
+/**
+ * Contributions per calendar month, last 12 months including the current one.
+ *
+ * @param {Array<{date: string, contributionCount: number}>} days
+ * @returns {Array<{month: string, count: number}>}
+ */
+function byMonth(days) {
+	const map = new Map();
+
+	for (const d of days) {
+		const m = d.date.slice(0, 7);
+		map.set(m, (map.get(m) ?? 0) + d.contributionCount);
+	}
+
+	return [...map.entries()].slice(-12).map(([month, count]) => ({ month, count }));
+}
+
+/**
+ * @param {?Stats} previous
+ * @returns {Promise<Stats>}
+ */
+async function collect(previous) {
+	if (!token) {
+		throw new Error('GH_TOKEN is not set');
+	}
+
+	const { viewer } = await graphql(CALENDAR_QUERY);
+	const cc = viewer.contributionsCollection;
+	const days = cc.contributionCalendar.weeks.flatMap((w) => w.contributionDays);
+
+	/** @type {any[]} */
+	const repos = [];
+	let after = null;
+	let repositories = 0;
+
+	do {
+		const page = (await graphql(REPOS_QUERY, { after })).viewer.repositories;
+		repositories = page.totalCount;
+		repos.push(...page.nodes);
+		after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+	} while (after);
+
+	// Languages
+	const languages = new Map();
+
+	for (const { size, node } of repos.flatMap((r) => r.languages.edges)) {
+		if (!IGNORED_LANGUAGES.has(node.name)) {
+			const entry = languages.get(node.name) ?? { name: node.name, color: node.color ?? '#8b949e', size: 0 };
+			entry.size += size;
+			languages.set(node.name, entry);
+		}
+	}
+
+	// Releases
+	const yearAgo = Date.now() - 365 * 864e5;
+	const published = repos
+		.flatMap((r) => r.releases.nodes)
+		.filter((r) => !r.isDraft && r.publishedAt)
+		.map((r) => Date.parse(r.publishedAt))
+		.sort((x, y) => y - x);
+
+	// Lines + punch card: retry repositories whose stats are still computing
+	/** @type {Object<string, RepoCache>} */
+	const cache = {};
+	const old = previous?.cache ?? {};
+	let pending = repos.map((r) => ({ repo: r.nameWithOwner, key: hash(r.id), lines: null, punch: null }));
+
+	for (let round = 0; round < 6 && pending.length; round++) {
+		if (round) {
+			await sleep(5000);
+		}
+
+		const results = await pool(pending, 8, (p) => repoStats(p.repo, viewer.login));
+
+		pending = pending.filter((p, i) => {
+			p.lines ??= results[i]?.lines ?? null;
+			p.punch ??= results[i]?.punch ?? null;
+
+			if (p.lines && p.punch) {
+				cache[p.key] = { ...p.lines, punch: p.punch };
+
+				return false;
+			}
+
+			return true;
+		});
+	}
+
+	for (const p of pending) {
+		const prev = old[p.key];
+		cache[p.key] = {
+			added: p.lines?.added ?? prev?.added ?? 0,
+			removed: p.lines?.removed ?? prev?.removed ?? 0,
+			punch: p.punch ?? prev?.punch ?? new Array(168).fill(0),
+		};
+	}
+
+	if (pending.length) {
+		console.warn(`Stats still computing for ${pending.length} repositories, cached values used`);
+	}
+
+	const entries = Object.values(cache);
+
+	return {
+		updated: new Date().toISOString(),
+		commits: cc.totalCommitContributions + cc.restrictedContributionsCount,
+		repositories,
+		releases: repos.reduce((s, r) => s + r.releases.totalCount, 0),
+		releasesYear: published.filter((t) => t >= yearAgo).length,
+		lastRelease: published.length ? new Date(published[0]).toISOString() : null,
+		added: entries.reduce((s, e) => s + e.added, 0),
+		removed: entries.reduce((s, e) => s + e.removed, 0),
+		activeDays: days.filter((d) => d.contributionCount > 0).length,
+		totalDays: days.length,
+		longestStreak: longestStreak(days.map((d) => d.contributionCount)),
+		months: byMonth(days),
+		punch: entries.reduce((sum, e) => sum.map((v, i) => v + (e.punch[i] ?? 0)), new Array(168).fill(0)),
+		languages: [...languages.values()].sort((a, b) => b.size - a.size),
+		cache,
+	};
+}
+
 // ---------------------------------------------------------------------------
-// Rendering
+// Rendering helpers
 // ---------------------------------------------------------------------------
 
 const THEMES = {
 	dark: {
-		bgTop: '#1a2030', bgBottom: '#161b22', border: '#2a3242', tile: '#1c2230',
-		text: '#e6edf3', muted: '#8b949e', badgeFill: 0.14,
-		heat: ['#222a38', '#0e4429', '#006d32', '#26a641', '#39d353'],
+		panel: '#161b22', border: '#30363d', text: '#e6edf3', muted: '#8b949e',
+		faint: '#21262d', accent: '#f0605a',
 	},
 	light: {
-		bgTop: '#ffffff', bgBottom: '#f6f8fa', border: '#d0d7de', tile: '#ffffff',
-		text: '#1f2328', muted: '#656d76', badgeFill: 0.1,
-		heat: ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'],
+		panel: '#f6f8fa', border: '#d0d7de', text: '#1f2328', muted: '#656d76',
+		faint: '#eaeef2', accent: '#a51d1d',
 	},
-};
-
-const ACCENTS = {
-	violet: '#7c5cff', cyan: '#06b6d4', gold: '#e0a526', green: '#2ea043',
-	pink: '#e85aa3', orange: '#f0883e', php: '#777bb4', joomla: '#5091cd', wp: '#3b8fc4',
 };
 
 const W = 880;
-const PAD = 24;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const SANS = "'FS Work Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+const THIN = "'FS Poppins','FS Work Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 
 /** @param {unknown} s */
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-/** Thin-space grouped integer: 6118 → "6 118". */
+/** Thin-space grouped integer: 4227 → "4 227". */
 const int = (n) => Math.round(n).toLocaleString('en-US').replace(/,/g, ' ');
 
-/** Compact number: 1 604 211 → "1.6M". */
+/**
+ * Compact number: 1 622 308 → "1.6M".
+ *
+ * @param {number} n
+ * @returns {string}
+ */
 function compact(n) {
 	if (n >= 1e6) {
 		return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`;
 	}
 
-	if (n >= 1e3) {
-		return `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k`;
-	}
+	return n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}k` : String(n);
+}
 
-	return String(n);
+/** Approximate advance width for uppercase letter-spaced labels. */
+const capsWidth = (s, size, spacing) => [...s].length * (size * 0.68 + spacing);
+
+let fontCss = '';
+
+/** Embeds the subset brand fonts (OFL, see assets/fonts) once per process. */
+async function loadFonts() {
+	const face = async (family, file, weight) => {
+		const data = await readFile(resolve(ROOT, 'assets/fonts', file));
+
+		return `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/woff2;base64,${data.toString('base64')}) format('woff2')}`;
+	};
+
+	fontCss = (await Promise.all([
+		face('FS Work Sans', 'work-sans-latin-400-normal.woff2', 400),
+		face('FS Work Sans', 'work-sans-latin-500-normal.woff2', 500),
+		face('FS Poppins', 'poppins-latin-200-normal.woff2', 200),
+		face('FS Poppins', 'poppins-latin-300-normal.woff2', 300),
+	])).join('');
 }
 
 /**
- * Builds a count → 0..4 mapper from quartiles of non-empty days, so a few
- * huge days do not flatten the rest of the calendar into the darkest shade.
+ * Shared <style> block.
  *
- * @param {number[]} counts
- * @returns {(count: number) => number}
+ * @param {typeof THEMES.dark} t
+ * @param {string} [extra]
+ * @returns {string}
  */
-function heatLevels(counts) {
-	const sorted = counts.filter((c) => c > 0).sort((x, y) => x - y);
-	const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0;
-	const [q1, q2, q3] = [q(0.25), q(0.5), q(0.75)];
+const style = (t, extra = '') => `<style>${fontCss}
+text{font-family:${SANS}}
+.t{fill:${t.text}}.m{fill:${t.muted}}.r{fill:${t.accent}}
+.caps{font-weight:500;letter-spacing:.14em;text-transform:uppercase}
+.thin{font-family:${THIN};font-weight:200}
+.a{animation:f .7s ease-out both}
+@keyframes f{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.a{animation:none}}
+${extra}</style>`;
 
-	return (count) => (count <= 0 ? 0 : count <= q1 ? 1 : count <= q2 ? 2 : count <= q3 ? 3 : 4);
+// ---------------------------------------------------------------------------
+// Banner
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {keyof typeof THEMES} name
+ * @returns {string}
+ */
+function renderBanner(name) {
+	const t = THEMES[name];
+	const H = 150;
+	const o = [];
+
+	o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(PROFILE.name)} — ${esc(PROFILE.subtitle)}">`);
+	o.push(style(t));
+
+	// Logo: outlined square with a red F and a plain S, as on flart.studio
+	o.push('<g class="a">');
+	o.push(`<rect x="1" y="9" width="82" height="82" fill="none" stroke="${t.border}" stroke-width="1.2"/>`);
+	o.push(`<text x="23" y="65" font-size="40" class="thin r" style="font-weight:300">F</text>`);
+	o.push(`<text x="45" y="72" font-size="33" class="thin t" style="font-weight:300">S</text>`);
+	o.push('</g>');
+
+	const x = 112;
+	o.push('<g class="a" style="animation-delay:.1s">');
+	o.push(`<text x="${x}" y="24" font-size="15" class="r" style="font-family:${THIN};font-weight:300">${esc(PROFILE.kicker)}</text>`);
+	o.push(`<text x="${x - 2}" y="72" font-size="50" class="thin t" letter-spacing="2">${esc(PROFILE.name.toUpperCase())}</text>`);
+	o.push(`<text x="${x}" y="100" font-size="15" class="m">${esc(PROFILE.subtitle)} · since ${PROFILE.since}</text>`);
+	o.push('</g>');
+
+	let bx = x;
+	o.push('<g class="a" style="animation-delay:.2s">');
+
+	for (const label of PROFILE.badges) {
+		const w = Math.round(capsWidth(label, 10.5, 1.5) + 22);
+		o.push(`<rect x="${bx + 0.5}" y="118.5" width="${w}" height="26" fill="none" stroke="${t.border}"/>`);
+		o.push(`<text x="${bx + w / 2}" y="135.5" text-anchor="middle" font-size="10.5" class="caps t">${esc(label)}</text>`);
+		bx += w + 8;
+	}
+
+	o.push('</g></svg>');
+
+	return o.join('\n');
 }
 
-/** Rough text width for the system sans stack. */
-const textWidth = (s, size) => [...s].length * size * 0.56;
+// ---------------------------------------------------------------------------
+// Metrics card
+// ---------------------------------------------------------------------------
 
 /**
  * @param {Stats} s
  * @param {keyof typeof THEMES} name
  * @returns {string}
  */
-function render(s, name) {
+function renderCard(s, name) {
 	const t = THEMES[name];
 	const years = new Date().getUTCFullYear() - PROFILE.since;
+	const cadence = s.releasesYear ? 365 / s.releasesYear : 0;
+	const sinceRelease = s.lastRelease ? Math.floor((Date.now() - Date.parse(s.lastRelease)) / 864e5) : null;
 	const o = [];
 	const a = (x) => o.push(x);
 
-	// Layout
+	// Layout (edge to edge, transparent)
+	const gap = 12;
+	const tileW = (W - 3 * gap) / 4;
 	const tileH = 96;
-	const tileGap = 16;
-	const tileW = (W - PAD * 2 - tileGap * 2) / 3;
-	const tilesY = 166;
-	const langY = tilesY + tileH * 2 + 14 + 44;
-	const heatY = langY + 82;
-	const weeks = s.weeks.slice(-53);
-	const level = heatLevels(weeks.flat().map((d) => d.count));
-	const gap = 3;
-	const cell = (W - PAD * 2 - (weeks.length - 1) * gap) / weeks.length;
-	const gridY = heatY + 16;
-	const monthsY = gridY + 7 * (cell + gap) + 18;
-	const footY = monthsY + 30;
-	const H = footY + 52;
+	const tilesY = 26;
+	const punchY = tilesY + tileH * 2 + gap + 58;
+	const labelW = 40;
+	const cellW = (W - labelW) / 24;
+	const cellH = 22;
+	const insightsY = punchY + 18 + 7 * cellH + 50;
+	const lowerY = insightsY + 66;
+	const leftW = 480;
+	const rightX = leftW + 48;
+	const rightW = W - rightX;
+	const chartH = 120;
+	const footY = lowerY + 30 + chartH + 40;
+	const H = footY + 30;
 
-	a(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Helvetica,Arial,sans-serif" role="img" aria-label="${esc(PROFILE.title)} — GitHub statistics">`);
-	a(`<defs>
-<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${ACCENTS.violet}"/><stop offset="1" stop-color="${ACCENTS.cyan}"/></linearGradient>
-<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.bgTop}"/><stop offset="1" stop-color="${t.bgBottom}"/></linearGradient>
-<clipPath id="lc"><rect x="${PAD}" y="${langY + 14}" width="${W - PAD * 2}" height="12" rx="6"/></clipPath>
-<style>
-.t{fill:${t.text}}.m{fill:${t.muted}}.n{fill:${t.text};font-weight:700}
-.a{animation:f .6s ease-out both}
-@keyframes f{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.a{animation:none}}
-</style></defs>`);
-	a(`<rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="18" fill="url(#bg)" stroke="${t.border}"/>`);
+	a(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Developer metrics for ${esc(PROFILE.name)}">`);
+	a(style(t));
 
-	// Header
-	a('<g class="a">');
-	a(`<circle cx="80" cy="82" r="44" fill="none" stroke="url(#g)" stroke-width="3"/><circle cx="80" cy="82" r="38" fill="${t.tile}" stroke="${t.border}"/>`);
-	a('<text x="80" y="93" text-anchor="middle" font-size="30" font-weight="800" fill="url(#g)">FS</text>');
-	a(`<text x="144" y="72" font-size="30" font-weight="800" class="t">${esc(PROFILE.title)}</text>`);
-	a(`<text x="144" y="100" font-size="15" class="m">${esc(PROFILE.subtitle)}</text>`);
+	/**
+	 * Section heading with an optional right-aligned note.
+	 *
+	 * @param {number} x
+	 * @param {number} y
+	 * @param {string} label
+	 * @param {string} [note]
+	 * @param {number} [right]
+	 */
+	const heading = (x, y, label, note = '', right = W) => {
+		a(`<text x="${x}" y="${y}" font-size="11" class="caps m">${esc(label)}</text>`);
 
-	let bx = 144;
+		if (note) {
+			a(`<text x="${right}" y="${y}" font-size="12" text-anchor="end" class="m">${esc(note)}</text>`);
+		}
+	};
 
-	for (const [label, color] of PROFILE.badges) {
-		const c = ACCENTS[color];
-		const w = Math.round(textWidth(label, 12.5) + 26);
-		a(`<rect x="${bx}" y="116" width="${w}" height="26" rx="13" fill="${c}" fill-opacity="${t.badgeFill}" stroke="${c}" stroke-opacity=".55"/>`);
-		a(`<text x="${bx + w / 2}" y="133.5" text-anchor="middle" font-size="12.5" font-weight="600" fill="${c}">${esc(label)}</text>`);
-		bx += w + 8;
-	}
+	// KPI tiles
+	heading(0, 11, 'Developer metrics', `updated ${s.updated.slice(0, 10)}`);
 
-	a('</g>');
-
-	// Tiles
-	const pct = s.totalDays ? Math.round((s.activeDays / s.totalDays) * 100) : 0;
 	const tiles = [
-		[int(s.commits), 'Commits', 'last 12 months', ACCENTS.gold],
-		[int(s.repositories), 'Repositories', 'all private', ACCENTS.violet],
-		[int(s.releases), 'Releases', 'shipped builds', ACCENTS.cyan],
-		[compact(s.added), 'Lines added', `${compact(s.removed)} removed`, ACCENTS.green],
-		[`${years} yrs`, 'In business', `since ${PROFILE.since}`, ACCENTS.pink],
-		[`${s.activeDays}`, 'Active days', `${pct}% of the year`, ACCENTS.orange],
+		[String(PROFILE.products), 'Products', 'free & pro editions'],
+		[int(s.releases), 'Releases', `${int(s.releasesYear)} in the last 12 months`],
+		[cadence ? `${cadence < 2 ? cadence.toFixed(1) : Math.round(cadence)}d` : '—', 'Release cadence', 'average between releases'],
+		[sinceRelease === null ? '—' : sinceRelease === 0 ? 'today' : `${sinceRelease}d ago`, 'Last release', 'most recent build'],
+		[int(s.commits), 'Commits', `${s.activeDays} active days, last 12 months`],
+		[compact(s.added), 'Lines added', `${compact(s.removed)} removed`],
+		[`${s.longestStreak}d`, 'Longest streak', 'consecutive active days'],
+		[`${years} yrs`, 'Experience', `shipping since ${PROFILE.since}`],
 	];
 
-	tiles.forEach(([value, label, sub, color], i) => {
-		const x = PAD + (i % 3) * (tileW + tileGap);
-		const y = tilesY + Math.floor(i / 3) * (tileH + 14);
-		a(`<g class="a" style="animation-delay:${(0.15 + i * 0.08).toFixed(2)}s">`);
-		a(`<rect x="${x}" y="${y}" width="${tileW}" height="${tileH}" rx="12" fill="${t.tile}" stroke="${t.border}"/>`);
-		a(`<rect x="${x + 18}" y="${y + 22}" width="4" height="52" rx="2" fill="${color}"/>`);
-		a(`<text x="${x + 36}" y="${y + 50}" font-size="30" class="n">${esc(value)}</text>`);
-		a(`<text x="${x + 36}" y="${y + 72}" font-size="13" font-weight="600" class="t">${esc(label)}</text>`);
-		a(`<text x="${x + tileW - 16}" y="${y + 72}" font-size="11.5" text-anchor="end" class="m">${esc(sub)}</text>`);
+	tiles.forEach(([value, label, sub], i) => {
+		const x = (i % 4) * (tileW + gap);
+		const y = tilesY + Math.floor(i / 4) * (tileH + gap);
+		a(`<g class="a" style="animation-delay:${(0.05 + i * 0.06).toFixed(2)}s">`);
+		a(`<rect x="${x + 0.5}" y="${y + 0.5}" width="${tileW - 1}" height="${tileH - 1}" fill="${t.panel}" stroke="${t.border}"/>`);
+		a(`<rect x="${x}" y="${y}" width="32" height="2" fill="${t.accent}"/>`);
+		a(`<text x="${x + 18}" y="${y + 50}" font-size="34" class="thin t">${esc(value)}</text>`);
+		a(`<text x="${x + 18}" y="${y + 70}" font-size="10" class="caps t">${esc(label)}</text>`);
+		a(`<text x="${x + 18}" y="${y + 85}" font-size="11" class="m">${esc(sub)}</text>`);
 		a('</g>');
 	});
 
+	// Punch card: weekdays Mon..Sun × 24 hours
+	const order = [1, 2, 3, 4, 5, 6, 0];
+	const maxPunch = Math.max(1, ...s.punch);
+	const totalPunch = s.punch.reduce((x, y) => x + y, 0) || 1;
+	heading(0, punchY, 'When I code', 'by hour, in the local time of each commit');
+	a('<g class="a" style="animation-delay:.55s">');
+
+	order.forEach((day, row) => {
+		const y = punchY + 18 + row * cellH;
+		a(`<text x="0" y="${y + cellH / 2 + 4}" font-size="11" class="m">${WEEKDAYS[day]}</text>`);
+
+		for (let h = 0; h < 24; h++) {
+			const v = s.punch[day * 24 + h];
+			const k = Math.sqrt(v / maxPunch);
+			const cx = (labelW + h * cellW + cellW / 2).toFixed(1);
+			const cy = y + cellH / 2;
+
+			a(v
+				? `<circle cx="${cx}" cy="${cy}" r="${(1.8 + k * (cellH / 2 - 5)).toFixed(2)}" fill="${t.accent}" fill-opacity="${(0.35 + 0.65 * k).toFixed(2)}"/>`
+				: `<circle cx="${cx}" cy="${cy}" r="1.2" fill="${t.border}"/>`);
+		}
+	});
+
+	for (const h of [0, 3, 6, 9, 12, 15, 18, 21]) {
+		a(`<text x="${(labelW + h * cellW + cellW / 2).toFixed(1)}" y="${punchY + 18 + 7 * cellH + 16}" font-size="10" text-anchor="middle" class="m">${String(h).padStart(2, '0')}:00</text>`);
+	}
+
+	a('</g>');
+
+	// Insights under the punch card
+	const dayTotal = (d) => s.punch.slice(d * 24, d * 24 + 24).reduce((x, y) => x + y, 0);
+	const byHour = Array.from({ length: 24 }, (_, h) => order.reduce((sum, d) => sum + s.punch[d * 24 + h], 0));
+	const topDay = order.reduce((x, y) => (dayTotal(y) > dayTotal(x) ? y : x));
+	const topHour = byHour.indexOf(Math.max(...byHour));
+	const pct = (n) => `${Math.round((n / totalPunch) * 100)}%`;
+	const insights = [
+		['Busiest day', DAY_NAMES[topDay]],
+		['Peak hour', `${String(topHour).padStart(2, '0')}:00`],
+		['Evenings 18–02', pct([...byHour.slice(18), ...byHour.slice(0, 2)].reduce((x, y) => x + y, 0))],
+		['Weekends', pct(dayTotal(6) + dayTotal(0))],
+	];
+
+	a('<g class="a" style="animation-delay:.65s">');
+
+	insights.forEach(([label, value], i) => {
+		const x = i * (tileW + gap);
+		a(`<text x="${x}" y="${insightsY}" font-size="10" class="caps m">${esc(label)}</text>`);
+		a(`<text x="${x}" y="${insightsY + 28}" font-size="24" class="thin t" style="font-weight:300">${esc(value)}</text>`);
+	});
+
+	a('</g>');
+
+	// Monthly contributions
+	const maxMonth = Math.max(1, ...s.months.map((m) => m.count));
+	const barGap = 8;
+	const barW = (leftW - barGap * (s.months.length - 1)) / Math.max(1, s.months.length);
+	const base = lowerY + 30 + chartH;
+	heading(0, lowerY, 'Monthly contributions', '', leftW);
+	a('<g class="a" style="animation-delay:.75s">');
+	a(`<line x1="0" x2="${leftW}" y1="${base + 0.5}" y2="${base + 0.5}" stroke="${t.border}"/>`);
+
+	s.months.forEach((m, i) => {
+		const h = Math.max(2, (m.count / maxMonth) * (chartH - 18));
+		const x = i * (barW + barGap);
+		const current = i === s.months.length - 1;
+		a(`<rect x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" fill="${t.accent}" fill-opacity="${current ? 0.3 : 0.7}"/>`);
+
+		if (m.count === maxMonth) {
+			a(`<text x="${(x + barW / 2).toFixed(1)}" y="${(base - h - 6).toFixed(1)}" font-size="10.5" text-anchor="middle" class="t">${int(m.count)}</text>`);
+		}
+
+		a(`<text x="${(x + barW / 2).toFixed(1)}" y="${base + 17}" font-size="10" text-anchor="middle" class="m">${MONTHS[Number(m.month.slice(5)) - 1]}</text>`);
+	});
+
+	a('</g>');
+
 	// Languages: top 4, the rest folded into "Other"
 	const total = s.languages.reduce((sum, l) => sum + l.size, 0) || 1;
-	const top = s.languages.slice(0, 4).map((l) => ({ ...l, p: (l.size / total) * 100 }));
-	const rest = 100 - top.reduce((sum, l) => sum + l.p, 0);
+	const langs = s.languages.slice(0, 4).map((l) => ({ name: l.name, color: l.color, p: (l.size / total) * 100 }));
+	const rest = 100 - langs.reduce((sum, l) => sum + l.p, 0);
 
 	if (rest >= 0.05) {
-		top.push({ name: 'Other', color: t.muted, p: rest, size: 0 });
+		langs.push({ name: 'Other', color: t.muted, p: rest });
 	}
 
-	a('<g class="a" style="animation-delay:.7s">');
-	a(`<text x="${PAD}" y="${langY}" font-size="15" font-weight="700" class="t">Languages</text>`);
-	a('<g clip-path="url(#lc)">');
-
-	let lx = PAD;
-
-	for (const l of top) {
-		const w = Math.max(((W - PAD * 2) * l.p) / 100, 2);
-		a(`<rect x="${lx.toFixed(1)}" y="${langY + 14}" width="${(w + 0.5).toFixed(1)}" height="12" fill="${l.color}"/>`);
-		lx += w;
-	}
-
-	a('</g>');
-	lx = PAD;
-
-	for (const l of top) {
-		const value = `${l.p.toFixed(1)}%`;
-		a(`<circle cx="${lx + 5}" cy="${langY + 46}" r="5" fill="${l.color}"/>`);
-		a(`<text x="${lx + 16}" y="${langY + 50.5}" font-size="13" class="t">${esc(l.name)} <tspan class="m">${value}</tspan></text>`);
-		lx += textWidth(`${l.name} ${value}`, 13) + 44;
-	}
-
-	a('</g>');
-
-	// Contribution heatmap
-	const avg = s.totalDays ? s.commits / s.totalDays : 0;
+	heading(rightX, lowerY, 'Languages');
 	a('<g class="a" style="animation-delay:.85s">');
-	a(`<text x="${PAD}" y="${heatY}" font-size="15" font-weight="700" class="t">Contributions</text>`);
-	a(`<text x="${W - PAD}" y="${heatY}" font-size="12.5" text-anchor="end" class="m">avg ${avg.toFixed(1)} commits/day · peak ${int(s.peak)} contributions</text>`);
 
-	const monthOf = (week) => new Date(`${week.at(-1).date}T00:00:00Z`).getUTCMonth();
-	let lastLabelX = -Infinity;
-
-	weeks.forEach((week, wi) => {
-		const x = PAD + wi * (cell + gap);
-
-		for (const day of week) {
-			const dow = new Date(`${day.date}T00:00:00Z`).getUTCDay();
-			a(`<rect x="${x.toFixed(1)}" y="${(gridY + dow * (cell + gap)).toFixed(1)}" width="${cell.toFixed(2)}" height="${cell.toFixed(2)}" rx="3" fill="${t.heat[level(day.count)]}"/>`);
-		}
-
-		const month = monthOf(week);
-
-		// Label the first week of each month, skipping labels that would collide.
-		if (wi > 0 && month !== monthOf(weeks[wi - 1]) && x - lastLabelX > 36 && x < W - PAD - 24) {
-			a(`<text x="${x.toFixed(1)}" y="${monthsY}" font-size="11" class="m">${MONTHS[month]}</text>`);
-			lastLabelX = x;
-		}
+	langs.forEach((l, i) => {
+		const y = lowerY + 36 + i * 26;
+		a(`<text x="${rightX}" y="${y}" font-size="12.5" class="t">${esc(l.name)}</text>`);
+		a(`<text x="${W}" y="${y}" font-size="12" text-anchor="end" class="m">${l.p.toFixed(1)}%</text>`);
+		a(`<rect x="${rightX}" y="${y + 6}" width="${rightW}" height="3" fill="${t.faint}"/>`);
+		a(`<rect x="${rightX}" y="${y + 6}" width="${Math.max(2, (rightW * l.p) / 100).toFixed(1)}" height="3" fill="${l.color}"/>`);
 	});
 
 	a('</g>');
 
 	// Footer
-	a(`<line x1="${PAD}" x2="${W - PAD}" y1="${footY}" y2="${footY}" stroke="${t.border}"/>`);
-	a(`<text x="${PAD}" y="${footY + 30}" font-size="13" class="m">All source is private · aggregated stats only · updated ${esc(s.updated.slice(0, 10))}</text>`);
-	a(`<text x="${W - PAD}" y="${footY + 30}" font-size="13" font-weight="700" text-anchor="end" fill="url(#g)">${esc(PROFILE.site)} →</text>`);
+	a(`<line x1="0" x2="${W}" y1="${footY + 0.5}" y2="${footY + 0.5}" stroke="${t.border}"/>`);
+	a(`<text x="0" y="${footY + 24}" font-size="12" class="m">${int(s.repositories)} private repositories · aggregated statistics only, no source exposed</text>`);
+	a(`<text x="${W}" y="${footY + 24}" font-size="10.5" text-anchor="end" class="caps r">${esc(PROFILE.site)} →</text>`);
 	a('</svg>');
 
 	return o.join('\n');
+}
+
+/**
+ * Section heading matching the card's caps labels, with a hairline rule.
+ *
+ * @param {string} label
+ * @param {string} note
+ * @param {keyof typeof THEMES} name
+ * @returns {string}
+ */
+function renderHeading(label, note, name) {
+	const t = THEMES[name];
+
+	return [
+		`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="40" viewBox="0 0 ${W} 40" role="img" aria-label="${esc(label)}">`,
+		style(t),
+		`<text x="0" y="30" font-size="11" class="caps m">${esc(label)}</text>`,
+		`<text x="${W}" y="30" font-size="12" text-anchor="end" class="m">${esc(note)}</text>`,
+		'</svg>',
+	].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Product tiles
+// ---------------------------------------------------------------------------
+
+/**
+ * One grid tile; mid-grey so it reads on both GitHub themes.
+ *
+ * @param {import('./products.mjs').Product} p
+ * @returns {string}
+ */
+function renderProduct(p) {
+	const w = 160;
+	const h = 124;
+	const color = '#8b949e';
+
+	return [
+		`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(p.name)}">`,
+		style(THEMES.dark, `.l{fill:${color}}`),
+		`<g transform="translate(${w / 2 - 30} 12) scale(1.25)" fill="none" stroke="${color}" stroke-width="1.2" color="${color}">${p.icon}</g>`,
+		`<text x="${w / 2}" y="104" font-size="11.5" text-anchor="middle" class="caps l">${esc(p.name)}</text>`,
+		'</svg>',
+	].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// README
+// ---------------------------------------------------------------------------
+
+/**
+ * Theme-aware image for the README.
+ *
+ * @param {string} base  Asset path without the "-dark.svg" suffix
+ * @param {string} alt
+ * @returns {string}
+ */
+const picture = (base, alt) => `<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="${base}-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="${base}-light.svg">
+  <img alt="${esc(alt)}" src="${base}-dark.svg" width="100%">
+</picture>`;
+
+/** @returns {string} */
+function renderReadme() {
+	const tiles = PRODUCTS
+		.map((p) => `<a href="${p.url}" title="${esc(p.name)}"><img src="assets/products/${p.slug}.svg" alt="${esc(p.name)}" width="132"></a>`)
+		.join('\n');
+
+	return `<!-- Generated by scripts/card.mjs, edit the script instead. -->
+<a href="https://${PROFILE.site}">
+${picture('assets/banner', `${PROFILE.name} — ${PROFILE.subtitle}`)}
+</a>
+
+<br>
+
+${picture('assets/card', 'Developer metrics aggregated from private repositories')}
+
+${picture('assets/elements', 'YOOtheme Pro elements')}
+
+<p align="center">
+${tiles}
+</p>
+`;
 }
 
 // ---------------------------------------------------------------------------
@@ -520,16 +782,25 @@ function render(s, name) {
 const previous = await readFile(STATS_FILE, 'utf8').then(JSON.parse).catch(() => null);
 const stats = process.argv.includes('--render-only') ? previous : await collect(previous);
 
-if (!stats) {
-	throw new Error('No stats available to render');
+if (!stats?.punch) {
+	throw new Error('No compatible stats available to render, run with GH_TOKEN first');
 }
 
-await mkdir(resolve(ROOT, 'assets'), { recursive: true });
+await loadFonts();
+await mkdir(resolve(ROOT, 'assets/products'), { recursive: true });
 await mkdir(dirname(STATS_FILE), { recursive: true });
 await writeFile(STATS_FILE, `${JSON.stringify(stats, null, '\t')}\n`);
 
 for (const theme of /** @type {const} */ (['dark', 'light'])) {
-	await writeFile(resolve(ROOT, `assets/card-${theme}.svg`), render(stats, theme));
+	await writeFile(resolve(ROOT, `assets/banner-${theme}.svg`), renderBanner(theme));
+	await writeFile(resolve(ROOT, `assets/card-${theme}.svg`), renderCard(stats, theme));
+	await writeFile(resolve(ROOT, `assets/elements-${theme}.svg`), renderHeading('YOOtheme Pro elements', 'free & pro · Joomla and WordPress', theme));
 }
 
-console.log(`Rendered: ${stats.commits} commits, ${stats.repositories} repos, ${stats.releases} releases, ${stats.languages.length} languages`);
+for (const p of PRODUCTS) {
+	await writeFile(resolve(ROOT, `assets/products/${p.slug}.svg`), renderProduct(p));
+}
+
+await writeFile(resolve(ROOT, 'README.md'), renderReadme());
+
+console.log(`Rendered: ${stats.commits} commits, ${stats.releases} releases (${stats.releasesYear} in 12 months), ${stats.repositories} repositories`);
