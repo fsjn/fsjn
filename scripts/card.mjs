@@ -383,17 +383,22 @@ async function collect(previous) {
 // ---------------------------------------------------------------------------
 
 const THEMES = {
+	// Brand palette from flart.studio: red #8f0808, greys #696969 / #e5e5e5 / #f8f8f8
 	dark: {
 		panel: '#161b22', border: '#30363d', text: '#e6edf3', muted: '#8b949e',
-		faint: '#21262d', accent: '#f0605a',
+		faint: '#21262d', accent: '#d64545', frame: '#696969', dots: '#30363d',
 	},
 	light: {
-		panel: '#f6f8fa', border: '#d0d7de', text: '#1f2328', muted: '#656d76',
-		faint: '#eaeef2', accent: '#a51d1d',
+		panel: '#f8f8f8', border: '#e5e5e5', text: '#222222', muted: '#999999',
+		faint: '#eeeeee', accent: '#8f0808', frame: '#696969', dots: '#e5e5e5',
 	},
 };
 
 const W = 880;
+
+/** Glyph paths of the Flart Studio logo (45×45 artboard). */
+const LOGO_F = 'm22.038,13.625v.95h-7.925v7.325h6.925v.95h-6.925v8.325h-1.125V13.625h9.05Z';
+const LOGO_S = 'm25.825,30.375c-.958-.667-1.496-1.616-1.611-2.851h1.15c.082.884.486,1.584,1.211,2.101.727.517,1.713.774,2.963.774,1.033,0,1.854-.262,2.463-.787.607-.525.912-1.171.912-1.938,0-.533-.162-.971-.486-1.312-.326-.341-.73-.604-1.213-.788-.484-.183-1.143-.383-1.975-.6-1-.267-1.809-.529-2.426-.787-.617-.259-1.143-.646-1.574-1.163-.435-.517-.65-1.208-.65-2.075,0-.633.191-1.221.574-1.762s.916-.971,1.6-1.288c.684-.316,1.459-.475,2.326-.475,1.416,0,2.562.354,3.438,1.062.875.708,1.346,1.688,1.412,2.938h-1.125c-.051-.9-.4-1.633-1.051-2.2-.648-.566-1.549-.85-2.699-.85-.967,0-1.768.25-2.4.75s-.949,1.108-.949,1.825c0,.634.178,1.146.537,1.538.357.392.801.691,1.324.899.525.209,1.221.43,2.088.663.951.25,1.713.496,2.287.737.576.242,1.062.592,1.463,1.051.4.458.6,1.07.6,1.837,0,.7-.191,1.334-.574,1.9s-.916,1.008-1.6,1.324-1.451.476-2.301.476c-1.517.001-2.755-.332-3.714-.999Z';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -474,14 +479,24 @@ function renderBanner(name) {
 	o.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(PROFILE.name)} — ${esc(PROFILE.subtitle)}">`);
 	o.push(style(t));
 
-	// Logo: outlined square with a red F and a plain S, as on flart.studio
-	o.push('<g class="a">');
-	o.push(`<rect x="1" y="9" width="82" height="82" fill="none" stroke="${t.border}" stroke-width="1.2"/>`);
-	o.push(`<text x="23" y="65" font-size="40" class="thin r" style="font-weight:300">F</text>`);
-	o.push(`<text x="45" y="72" font-size="33" class="thin t" style="font-weight:300">S</text>`);
+	// Decorative dot grid, as on the flart.studio product pages
+	o.push(`<g fill="${t.dots}">`);
+
+	for (let y = 12; y < H; y += 24) {
+		for (let dx = 12; dx < 160; dx += 24) {
+			o.push(`<circle cx="${W - dx}" cy="${y}" r="2"/>`);
+		}
+	}
+
 	o.push('</g>');
 
-	const x = 112;
+	// Logo: the original 45×45 mark scaled up
+	o.push('<g transform="translate(0 8) scale(1.84)"><g class="a">');
+	o.push(`<rect x=".5" y=".5" width="44" height="44" fill="none" stroke="${t.frame}" stroke-width=".55"/>`);
+	o.push(`<path d="${LOGO_F}" fill="${t.accent}"/><path d="${LOGO_S}" fill="${t.text}"/>`);
+	o.push('</g></g>');
+
+	const x = 114;
 	o.push('<g class="a" style="animation-delay:.1s">');
 	o.push(`<text x="${x}" y="24" font-size="15" class="r" style="font-family:${THIN};font-weight:300">${esc(PROFILE.kicker)}</text>`);
 	o.push(`<text x="${x - 2}" y="72" font-size="50" class="thin t" letter-spacing="2">${esc(PROFILE.name.toUpperCase())}</text>`);
