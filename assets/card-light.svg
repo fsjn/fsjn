@@ -9,7 +9,7 @@ text{font-family:'FS Work Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helv
 @media (prefers-reduced-motion:reduce){.a{animation:none}}
 </style>
 <text x="0" y="11" font-size="11" class="caps m">Developer metrics</text>
-<text x="880" y="11" font-size="12" text-anchor="end" class="m">updated 2026-12-21</text>
+<text x="880" y="11" font-size="12" text-anchor="end" class="m">updated 2026-12-22</text>
 <g class="a" style="animation-delay:0.05s">
 <rect x="0.5" y="26.5" width="210" height="95" fill="#f8f8f8" stroke="#e5e5e5"/>
 <rect x="0" y="26" width="32" height="2" fill="#8f0808"/>
@@ -34,7 +34,7 @@ text{font-family:'FS Work Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helv
 <g class="a" style="animation-delay:0.23s">
 <rect x="669.5" y="26.5" width="210" height="95" fill="#f8f8f8" stroke="#e5e5e5"/>
 <rect x="669" y="26" width="32" height="2" fill="#8f0808"/>
-<text x="687" y="76" font-size="34" class="thin t">10d ago</text>
+<text x="687" y="76" font-size="34" class="thin t">11d ago</text>
 <text x="687" y="96" font-size="10" class="caps t">Last release</text>
 <text x="687" y="111" font-size="11" class="m">most recent build</text>
 </g>
