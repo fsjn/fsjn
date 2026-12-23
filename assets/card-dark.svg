@@ -9,7 +9,7 @@ text{font-family:'FS Work Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helv
 @media (prefers-reduced-motion:reduce){.a{animation:none}}
 </style>
 <text x="0" y="11" font-size="11" class="caps m">Developer metrics</text>
-<text x="880" y="11" font-size="12" text-anchor="end" class="m">updated 2026-12-22</text>
+<text x="880" y="11" font-size="12" text-anchor="end" class="m">updated 2026-12-23</text>
 <g class="a" style="animation-delay:0.05s">
 <rect x="0.5" y="26.5" width="210" height="95" fill="#161b22" stroke="#30363d"/>
 <rect x="0" y="26" width="32" height="2" fill="#d64545"/>
@@ -34,7 +34,7 @@ text{font-family:'FS Work Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helv
 <g class="a" style="animation-delay:0.23s">
 <rect x="669.5" y="26.5" width="210" height="95" fill="#161b22" stroke="#30363d"/>
 <rect x="669" y="26" width="32" height="2" fill="#d64545"/>
-<text x="687" y="76" font-size="34" class="thin t">11d ago</text>
+<text x="687" y="76" font-size="34" class="thin t">12d ago</text>
 <text x="687" y="96" font-size="10" class="caps t">Last release</text>
 <text x="687" y="111" font-size="11" class="m">most recent build</text>
 </g>
@@ -92,7 +92,7 @@ text{font-family:'FS Work Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helv
 <circle cx="722.5" cy="317" r="4.52" fill="#d64545" fill-opacity="0.64"/>
 <circle cx="757.5" cy="317" r="4.96" fill="#d64545" fill-opacity="0.69"/>
 <circle cx="792.5" cy="317" r="5.65" fill="#d64545" fill-opacity="0.77"/>
-<circle cx="827.5" cy="317" r="3.76" fill="#d64545" fill-opacity="0.56"/>
+<circle cx="827.5" cy="317" r="3.68" fill="#d64545" fill-opacity="0.55"/>
 <circle cx="862.5" cy="317" r="5.06" fill="#d64545" fill-opacity="0.70"/>
 <text x="0" y="343" font-size="11" class="m">Tue</text>
 <circle cx="57.5" cy="339" r="6.44" fill="#d64545" fill-opacity="0.85"/>
