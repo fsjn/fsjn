@@ -1,14 +1,14 @@
 {
-	"updated": "2026-12-24T10:13:41.642Z",
+	"updated": "2026-12-25T10:22:37.355Z",
 	"commits": 4180,
 	"repositories": 67,
 	"releases": 276,
-	"releasesYear": 174,
+	"releasesYear": 172,
 	"lastRelease": "2026-12-10T22:37:43.000Z",
 	"added": 1626128,
 	"removed": 375296,
 	"activeDays": 199,
-	"totalDays": 369,
+	"totalDays": 370,
 	"longestStreak": 32,
 	"months": [
 		{
@@ -157,8 +157,8 @@
 		7,
 		42,
 		15,
-		22,
-		55,
+		21,
+		34,
 		51,
 		65,
 		64,
@@ -445,6 +445,10 @@
 			"added": 24407,
 			"removed": 10263
 		},
+		"98cb3ce31256c9bc": {
+			"added": 250891,
+			"removed": 9024
+		},
 		"efb9dcdc72d58524": {
 			"added": 12803,
 			"removed": 945
@@ -460,6 +464,10 @@
 		"11080334433da5f4": {
 			"added": 1153,
 			"removed": 0
+		},
+		"40a39d1f099ba38b": {
+			"added": 63218,
+			"removed": 8753
 		},
 		"8947eb68f63fc0dd": {
 			"added": 16080,
@@ -493,10 +501,6 @@
 			"added": 2758,
 			"removed": 146
 		},
-		"fe306005ab50439d": {
-			"added": 109171,
-			"removed": 2668
-		},
 		"af884f687282a022": {
 			"added": 707,
 			"removed": 24
@@ -505,21 +509,17 @@
 			"added": 7,
 			"removed": 0
 		},
-		"98cb3ce31256c9bc": {
-			"added": 250891,
-			"removed": 9024
+		"3fd18f02df2d8ed2": {
+			"added": 1579,
+			"removed": 37
 		},
-		"40a39d1f099ba38b": {
-			"added": 63218,
-			"removed": 8753
+		"fe306005ab50439d": {
+			"added": 109171,
+			"removed": 2668
 		},
 		"d6a1095427e42576": {
 			"added": 0,
 			"removed": 0
-		},
-		"3fd18f02df2d8ed2": {
-			"added": 1579,
-			"removed": 37
 		}
 	}
 }
